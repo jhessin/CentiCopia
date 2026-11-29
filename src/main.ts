@@ -9,6 +9,8 @@ import type {
   AccountSubtype,
   Party,
   UpdateAccountInput,
+  Category,
+  CategoryKind,
 } from './db/types';
 
 const database = new DatabaseClient();
@@ -68,15 +70,49 @@ const partyEditForm = getElement<HTMLFormElement>('#party-edit-form');
 const editPartyNameInput = getElement<HTMLInputElement>('#edit-party-name');
 const editPartyPhoneInput = getElement<HTMLInputElement>('#edit-party-phone');
 const editPartyEmailInput = getElement<HTMLInputElement>('#edit-party-email');
-const editPartyAddressInput = getElement<HTMLInputElement>(
-  '#edit-party-address',
+const editPartyAddressLine1Input = getElement<HTMLInputElement>(
+  '#edit-party-address-line1',
 );
+const editPartyAddressLine2Input = getElement<HTMLInputElement>(
+  '#edit-party-address-line2',
+);
+const editPartyCityInput = getElement<HTMLInputElement>('#edit-party-city');
+const editPartyStateInput = getElement<HTMLInputElement>('#edit-party-state');
+const editPartyZipInput = getElement<HTMLInputElement>('#edit-party-zip');
 const savePartyButton = getElement<HTMLButtonElement>('#save-party-button');
 const cancelPartyEditButton =
   getElement<HTMLButtonElement>('#cancel-party-edit');
 const menuToggle = getElement<HTMLButtonElement>('#menu-toggle');
 const viewMenu = getElement<HTMLElement>('#view-menu');
 const navAccountGroups = getElement<HTMLElement>('#nav-account-groups');
+const categoryForm = getElement<HTMLFormElement>('#category-form');
+const categoryNameInput = getElement<HTMLInputElement>('#category-name');
+const categoryKindSelect = getElement<HTMLSelectElement>('#category-kind');
+const addCategoryButton = getElement<HTMLButtonElement>('#add-category-button');
+const refreshCategoriesButton = getElement<HTMLButtonElement>(
+  '#refresh-categories-button',
+);
+const expenseCategoryList = getElement<HTMLUListElement>(
+  '#expense-category-list',
+);
+const incomeCategoryList = getElement<HTMLUListElement>(
+  '#income-category-list',
+);
+const categoryCount = getElement<HTMLParagraphElement>('#category-count');
+const categoryEditorPanel = getElement<HTMLElement>('#category-editor-panel');
+const categoryEditorName = getElement<HTMLParagraphElement>(
+  '#category-editor-name',
+);
+const categoryEditForm = getElement<HTMLFormElement>('#category-edit-form');
+const editCategoryNameInput = getElement<HTMLInputElement>(
+  '#edit-category-name',
+);
+const saveCategoryButton = getElement<HTMLButtonElement>(
+  '#save-category-button',
+);
+const cancelCategoryEditButton = getElement<HTMLButtonElement>(
+  '#cancel-category-edit',
+);
 
 menuToggle.addEventListener('click', (): void => {
   const open: boolean = menuToggle.getAttribute('aria-expanded') === 'true';
@@ -86,7 +122,7 @@ menuToggle.addEventListener('click', (): void => {
 
 const viewTabs = document.querySelectorAll<HTMLButtonElement>('.view-tab');
 const views = document.querySelectorAll<HTMLElement>(
-  '#view-accounts, #view-parties',
+  '#view-accounts, #view-parties, #view-categories',
 );
 
 for (const tab of viewTabs) {
@@ -106,6 +142,8 @@ for (const tab of viewTabs) {
 
 let allAccounts: Account[] = [];
 let allParties: Party[] = [];
+let allCategories: Category[] = [];
+let editingCategory: Category | null = null;
 let editingPartyId: string | null = null;
 
 let busy: boolean = true;
@@ -139,9 +177,20 @@ function setBusy(value: boolean): void {
   editPartyNameInput.disabled = value;
   editPartyPhoneInput.disabled = value;
   editPartyEmailInput.disabled = value;
-  editPartyAddressInput.disabled = value;
+  editPartyAddressLine1Input.disabled = value;
+  editPartyAddressLine2Input.disabled = value;
+  editPartyCityInput.disabled = value;
+  editPartyStateInput.disabled = value;
+  editPartyZipInput.disabled = value;
   savePartyButton.disabled = value;
   cancelPartyEditButton.disabled = value;
+  addCategoryButton.disabled = value;
+  refreshCategoriesButton.disabled = value;
+  categoryNameInput.disabled = value;
+  categoryKindSelect.disabled = value;
+  editCategoryNameInput.disabled = value;
+  saveCategoryButton.disabled = value;
+  cancelCategoryEditButton.disabled = value;
 }
 
 function todayLocal(): string {
@@ -345,7 +394,11 @@ function openPartyEditor(party: Party): void {
   editPartyNameInput.value = party.name;
   editPartyPhoneInput.value = party.phone ?? '';
   editPartyEmailInput.value = party.email ?? '';
-  editPartyAddressInput.value = party.address ?? '';
+  editPartyAddressLine1Input.value = party.addressLine1 ?? '';
+  editPartyAddressLine2Input.value = party.addressLine2 ?? '';
+  editPartyCityInput.value = party.city ?? '';
+  editPartyStateInput.value = party.state ?? '';
+  editPartyZipInput.value = party.zip ?? '';
   partyEditorPanel.hidden = false;
 }
 
@@ -395,6 +448,76 @@ function renderParties(parties: Party[] = allParties): void {
   }
 }
 
+function openCategoryEditor(category: Category): void {
+  editingCategory = category;
+  categoryEditorName.textContent = `${category.kind} category${
+    category.isDefault ? ' — current default' : ''
+  }`;
+  editCategoryNameInput.value = category.name;
+  categoryEditorPanel.hidden = false;
+}
+
+function closeCategoryEditor(): void {
+  editingCategory = null;
+  categoryEditorPanel.hidden = true;
+  categoryEditForm.reset();
+}
+
+cancelCategoryEditButton.addEventListener('click', (): void => {
+  closeCategoryEditor();
+});
+
+function renderCategories(categories: Category[] = allCategories): void {
+  expenseCategoryList.replaceChildren();
+  incomeCategoryList.replaceChildren();
+  categoryCount.textContent = `${categories.length} categories`;
+
+  for (const category of categories) {
+    const item = document.createElement('li');
+    item.className = 'account-item';
+    const name = document.createElement('span');
+    name.textContent = category.isDefault
+      ? `${category.name} (default)`
+      : category.name;
+    const edit = makeActionButton('Edit', (): void => {
+      openCategoryEditor(category);
+    });
+    item.append(name, edit);
+
+    if (!category.isDefault) {
+      const makeDefault = makeActionButton('Make default', (): void => {
+        makeCategoryDefault(category);
+      });
+      item.append(makeDefault);
+
+      const remove = makeActionButton('Remove', (): void => {
+        removeCategory(category);
+      });
+      item.append(remove);
+    }
+
+    const list =
+      category.kind === 'expense' ? expenseCategoryList : incomeCategoryList;
+    list.append(item);
+  }
+}
+
+function makeCategoryDefault(category: Category): void {
+  void runAction(async (): Promise<void> => {
+    await database.setDefaultCategory(category.id);
+    closeCategoryEditor();
+    await refreshCategories();
+  }, 'Default category changed.');
+}
+
+function removeCategory(category: Category): void {
+  void runAction(async (): Promise<void> => {
+    await database.removeCategory(category.id);
+    if (editingCategory?.id === category.id) closeCategoryEditor();
+    await refreshCategories();
+  }, 'Category removed.');
+}
+
 function resetPartyForm(): void {
   partyForm.reset();
 }
@@ -418,6 +541,33 @@ function partyNameIsAvailable(name: string, exceptId?: string): boolean {
     }
   }
 
+  return true;
+}
+
+function categoryNameIsAvailable(
+  name: string,
+  kind: CategoryKind,
+  exceptId?: string,
+): boolean {
+  const existingNames: string[] = allCategories
+    .filter(
+      (category: Category): boolean =>
+        category.kind === kind && category.id !== exceptId,
+    )
+    .map((category: Category): string => category.name);
+  const exact = findExactName(existingNames, name);
+  if (exact !== undefined) {
+    setStatus(`A category named "${exact}" already exists.`, 'error');
+    return false;
+  }
+  const near = findNearName(existingNames, name);
+  if (near !== undefined) {
+    const message = `A category named "${near}" already exists. Use "${name}" anyway?`;
+    if (!window.confirm(message)) {
+      setStatus('Category changes cancelled.');
+      return false;
+    }
+  }
   return true;
 }
 
@@ -448,7 +598,11 @@ partyEditForm.addEventListener('submit', (event: SubmitEvent): void => {
       name,
       phone: editPartyPhoneInput.value,
       email: editPartyEmailInput.value,
-      address: editPartyAddressInput.value,
+      addressLine1: editPartyAddressLine1Input.value,
+      addressLine2: editPartyAddressLine2Input.value,
+      city: editPartyCityInput.value,
+      state: editPartyStateInput.value,
+      zip: editPartyZipInput.value,
     });
 
     await refreshParties();
@@ -463,6 +617,47 @@ async function refreshParties(): Promise<void> {
 
 refreshPartiesButton.addEventListener('click', (): void => {
   void runAction(refreshParties, 'Parties refreshed successfully.');
+});
+
+categoryForm.addEventListener('submit', (event: SubmitEvent): void => {
+  event.preventDefault();
+
+  const name: string = categoryNameInput.value.trim();
+  const kind: string = categoryKindSelect.value;
+  if (kind !== 'income' && kind !== 'expense') return;
+  if (!categoryNameIsAvailable(name, kind)) return;
+
+  void runAction(async (): Promise<void> => {
+    await database.createCategory({ name, kind });
+
+    await refreshCategories();
+    categoryForm.reset();
+  }, 'Category created successfully.');
+});
+
+categoryEditForm.addEventListener('submit', (event: SubmitEvent): void => {
+  event.preventDefault();
+  const category: Category | null = editingCategory;
+  if (category === null) return;
+
+  const name: string = editCategoryNameInput.value.trim();
+  if (!categoryNameIsAvailable(name, category.kind, category.id)) return;
+
+  void runAction(async (): Promise<void> => {
+    await database.updateCategoryName(category.id, { name });
+
+    await refreshCategories();
+    closeCategoryEditor();
+  }, 'Category updated successfully.');
+});
+
+async function refreshCategories(): Promise<void> {
+  allCategories = await database.getCategories();
+  renderCategories();
+}
+
+refreshCategoriesButton.addEventListener('click', (): void => {
+  void runAction(refreshCategories, 'Categories refreshed successfully.');
 });
 
 showArchived.addEventListener('change', (): void => {
@@ -566,7 +761,9 @@ resetButton.addEventListener('click', (): void => {
 
   void runAction(async (): Promise<void> => {
     await database.resetData();
+    closeCategoryEditor();
     await refreshAccounts();
+    await refreshCategories();
   }, 'All data was reset.');
 });
 
@@ -580,6 +777,7 @@ async function initializeApp(): Promise<void> {
 
     await refreshAccounts();
     await refreshParties();
+    await refreshCategories();
 
     setStatus('Local database connected.', 'success');
     setBusy(false);

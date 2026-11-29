@@ -70,16 +70,21 @@ Seeded from the planning board on 2026-11-24.
 ### Finished
 
 - **Parties** (8 pts) — add and remove parties with a unique name;
-  phone, email, and address are optional. Uses the shared
-  name-matching rule and its own view behind the responsive menu.
+  phone, email, and a five-part address (line 1, line 2, city,
+  state, ZIP) are optional. Uses the shared name-matching rule and
+  its own view behind the responsive menu.
+- **Party address migration** — existing single-value addresses were
+  copied into Address Line 1 before the old column was dropped.
+- **Categories** (8 pts) — add, rename, and remove expense and income
+  categories in separate lists. Each kind has one movable default;
+  promote a new default before removing "Uncategorized". Names use
+  the shared matching rule, checked per kind, and Reset restores
+  both defaults.
 
 ### Still ahead (in dependency order)
 
-- **Categories** (8 pts) — categorize spending; every transaction
-  starts in the default category, and users can add and remove their
-  own categories. Category names use the shared name-matching rule.
 - **Add a transaction** (3 pts) — depends on Accounts ✅, local
-  storage ✅, and Parties ✅.
+  storage ✅, Parties ✅, and Categories ✅.
 - **Transfer between accounts** (5 pts), **Filter system** (8 pts),
   **Regular giving subtracted from tithe** (3 pts),
   **Export / save / sync data** (5 pts),

@@ -5,6 +5,9 @@ import type {
   Party,
   CreatePartyInput,
   UpdatePartyInput,
+  Category,
+  CreateCategoryInput,
+  UpdateCategoryNameInput,
 } from './types';
 
 export type DatabaseCommand =
@@ -28,7 +31,19 @@ export type DatabaseCommand =
       type: 'updateParty';
       partyId: string;
       input: UpdatePartyInput;
-    };
+    }
+  | { type: 'getCategories' }
+  | {
+      type: 'createCategory';
+      input: CreateCategoryInput;
+    }
+  | { type: 'removeCategory'; categoryId: string }
+  | {
+      type: 'updateCategoryName';
+      categoryId: string;
+      input: UpdateCategoryNameInput;
+    }
+  | { type: 'setDefaultCategory'; categoryId: string };
 
 export type DatabaseRequest = DatabaseCommand & { id: number };
 
@@ -84,4 +99,27 @@ export type DatabaseResponse =
       type: 'partyUpdated';
       id: number;
       party: Party;
+    }
+  | {
+      type: 'categories';
+      id: number;
+      categories: Category[];
+    }
+  | {
+      type: 'categoryCreated';
+      id: number;
+      category: Category;
+    }
+  | {
+      type: 'categoryRemoved';
+      id: number;
+    }
+  | {
+      type: 'categoryUpdated';
+      id: number;
+      category: Category;
+    }
+  | {
+      type: 'defaultCategoryChanged';
+      id: number;
     };

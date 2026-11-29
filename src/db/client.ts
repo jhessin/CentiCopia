@@ -11,6 +11,9 @@ import type {
   Party,
   CreatePartyInput,
   UpdatePartyInput,
+  Category,
+  CreateCategoryInput,
+  UpdateCategoryNameInput,
 } from './types';
 
 type Result = Extract<DatabaseResponse, { id: number }>;
@@ -182,6 +185,68 @@ export class DatabaseClient {
     const response = await this.send({ type: 'removeParty', partyId });
 
     if (response.type !== 'partyRemoved') {
+      throw new Error('Unexpected database response.');
+    }
+  }
+
+  public async getCategories(): Promise<Category[]> {
+    const response = await this.send({ type: 'getCategories' });
+
+    if (response.type !== 'categories') {
+      throw new Error('Unexpected database response.');
+    }
+
+    return response.categories;
+  }
+
+  public async createCategory(input: CreateCategoryInput): Promise<Category> {
+    const response = await this.send({
+      type: 'createCategory',
+      input,
+    });
+
+    if (response.type !== 'categoryCreated') {
+      throw new Error('Unexpected database response.');
+    }
+
+    return response.category;
+  }
+
+  public async removeCategory(categoryId: string): Promise<void> {
+    const response = await this.send({
+      type: 'removeCategory',
+      categoryId,
+    });
+
+    if (response.type !== 'categoryRemoved') {
+      throw new Error('Unexpected database response.');
+    }
+  }
+
+  public async updateCategoryName(
+    categoryId: string,
+    input: UpdateCategoryNameInput,
+  ): Promise<Category> {
+    const response = await this.send({
+      type: 'updateCategoryName',
+      categoryId,
+      input,
+    });
+
+    if (response.type !== 'categoryUpdated') {
+      throw new Error('Unexpected database response.');
+    }
+
+    return response.category;
+  }
+
+  public async setDefaultCategory(categoryId: string): Promise<void> {
+    const response = await this.send({
+      type: 'setDefaultCategory',
+      categoryId,
+    });
+
+    if (response.type !== 'defaultCategoryChanged') {
       throw new Error('Unexpected database response.');
     }
   }

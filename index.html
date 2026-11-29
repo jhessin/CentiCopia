@@ -38,7 +38,7 @@
         <button type="button" class="view-tab" data-view="parties">
           Manage Parties
         </button>
-        <button type="button" class="nav-placeholder" disabled>
+        <button type="button" class="view-tab" data-view="categories">
           Manage Categories
         </button>
         <button type="button" class="nav-placeholder" disabled>Settings</button>
@@ -176,8 +176,28 @@
             <input id="edit-party-phone" name="phone" type="tel" />
             <label for="edit-party-email">Email (optional)</label>
             <input id="edit-party-email" name="email" type="email" />
-            <label for="edit-party-address">Address (optional)</label>
-            <input id="edit-party-address" name="address" type="text" />
+            <label for="edit-party-address-line1"
+              >Address Line 1 (optional)</label
+            >
+            <input
+              id="edit-party-address-line1"
+              name="addressLine1"
+              type="text"
+            />
+            <label for="edit-party-address-line2"
+              >Address Line 2 (optional)</label
+            >
+            <input
+              id="edit-party-address-line2"
+              name="addressLine2"
+              type="text"
+            />
+            <label for="edit-party-city">City (optional)</label>
+            <input id="edit-party-city" name="city" type="text" />
+            <label for="edit-party-state">State (optional)</label>
+            <input id="edit-party-state" name="state" type="text" />
+            <label for="edit-party-zip">ZIP (optional)</label>
+            <input id="edit-party-zip" name="zip" type="text" />
             <button id="save-party-button" type="submit" disabled>
               Save Party
             </button>
@@ -198,6 +218,93 @@
           </div>
           <p id="party-count">Loading parties...</p>
           <ul id="party-list" class="account-list"></ul>
+        </section>
+      </div>
+
+      <div id="view-categories" class="dashboard" hidden>
+        <section class="panel" aria-labelledby="add-category-title">
+          <h2 id="add-category-title">Add Category</h2>
+          <p class="panel-description">
+            Categories group your income and spending. Every transaction starts
+            in the default category for its kind until you choose another one.
+          </p>
+          <form id="category-form">
+            <label for="category-name">Category Name</label>
+            <input
+              id="category-name"
+              name="name"
+              type="text"
+              maxlength="100"
+              required
+            />
+            <label for="category-kind">Kind</label>
+            <select id="category-kind" name="kind">
+              <option value="expense">Expense</option>
+              <option value="income">Income</option>
+            </select>
+            <button id="add-category-button" type="submit" disabled>
+              Add Category
+            </button>
+          </form>
+        </section>
+
+        <section
+          class="panel"
+          id="category-editor-panel"
+          aria-labelledby="category-editor-title"
+          hidden
+        >
+          <div class="section-heading">
+            <h2 id="category-editor-title">Edit Category</h2>
+            <button
+              id="cancel-category-edit"
+              type="button"
+              class="secondary-button"
+            >
+              Cancel
+            </button>
+          </div>
+          <p id="category-editor-name" class="panel-description"></p>
+          <form id="category-edit-form">
+            <label for="edit-category-name">Category Name</label>
+            <input
+              id="edit-category-name"
+              name="name"
+              type="text"
+              maxlength="100"
+              required
+            />
+            <button id="save-category-button" type="submit" disabled>
+              Save Category
+            </button>
+          </form>
+        </section>
+
+        <section class="panel" aria-labelledby="categories-title">
+          <div class="section-heading">
+            <h2 id="categories-title">Categories</h2>
+            <button
+              id="refresh-categories-button"
+              type="button"
+              class="secondary-button"
+              disabled
+            >
+              Refresh
+            </button>
+          </div>
+          <p id="category-count">Loading categories...</p>
+          <h3 id="expense-categories-title">Expense categories</h3>
+          <ul
+            id="expense-category-list"
+            class="account-list"
+            aria-labelledby="expense-categories-title"
+          ></ul>
+          <h3 id="income-categories-title">Income categories</h3>
+          <ul
+            id="income-category-list"
+            class="account-list"
+            aria-labelledby="income-categories-title"
+          ></ul>
         </section>
       </div>
 

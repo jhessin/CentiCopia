@@ -41,7 +41,11 @@ export interface Party {
   name: string;
   phone: string | null;
   email: string | null;
-  address: string | null;
+  addressLine1: string | null;
+  addressLine2: string | null;
+  city: string | null;
+  state: string | null;
+  zip: string | null;
   createdAt: string;
 }
 
@@ -49,12 +53,38 @@ export interface CreatePartyInput {
   name: string;
   phone?: string | null;
   email?: string | null;
-  address?: string | null;
+  addressLine1?: string | null;
+  addressLine2?: string | null;
+  city?: string | null;
+  state?: string | null;
+  zip?: string | null;
 }
 
 export interface UpdatePartyInput {
   name: string;
   phone?: string | null;
   email?: string | null;
-  address?: string | null;
+  addressLine1?: string | null;
+  addressLine2?: string | null;
+  city?: string | null;
+  state?: string | null;
+  zip?: string | null;
+}
+
+export type CategoryKind = 'income' | 'expense';
+
+export interface Category {
+  id: string;
+  name: string;
+  kind: CategoryKind;
+  isDefault: boolean;
+}
+
+export interface CreateCategoryInput {
+  name: string;
+  kind: CategoryKind;
+}
+
+export interface UpdateCategoryNameInput {
+  name: string;
 }

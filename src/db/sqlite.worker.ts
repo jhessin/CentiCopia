@@ -1,9 +1,17 @@
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
+import type { Database } from '@sqlite.org/sqlite-wasm';
 
 import schemaV1 from '../../database/schema.sql?raw';
 import migration002 from '../../database/migration_002_parties.sql?raw';
+import migration003 from '../../database/migration_003_categories.sql?raw';
+import migration004 from '../../database/migration_004_party_address_cleanup.sql?raw';
+import migration005 from '../../database/migration_005_category_defaults.sql?raw';
 import { migrate } from '../../database/migrate';
 import { isIsoDate } from '../core/dates';
+import {
+  DEFAULT_EXPENSE_CATEGORY_ID,
+  DEFAULT_INCOME_CATEGORY_ID,
+} from '../core/categories';
 import {
   buildOpeningEntries,
   DEFAULT_BUDGET_ID,
@@ -19,6 +27,10 @@ import type {
   CreateAccountInput,
   Party,
   UpdateAccountInput,
+  Category,
+  CategoryKind,
+  CreateCategoryInput,
+  UpdateCategoryNameInput,
 } from './types';
 
 import { mapAccount, isAccountRow } from './account.mapper';
@@ -26,6 +38,7 @@ import type { AccountRow } from './account.mapper';
 import { normalizeAccountName } from '../core/accounts';
 import { normalizeName } from '../core/names';
 import { mapParty, isPartyRow } from './party.mapper';
+import { mapCategory, isCategoryRow } from './category.mapper';
 
 const ACCOUNT_SELECT: string = `
   SELECT
@@ -52,6 +65,23 @@ function getAccountType(subtype: AccountSubtype): AccountType {
   }
 }
 
+function setCategoryDefault(
+  db: Database,
+  categoryId: string,
+  kind: CategoryKind,
+): void {
+  db.transaction((): void => {
+    db.exec({
+      sql: 'UPDATE categories SET is_default = 0 WHERE kind = ?',
+      bind: [kind],
+    });
+    db.exec({
+      sql: 'UPDATE categories SET is_default = 1 WHERE id = ?',
+      bind: [categoryId],
+    });
+  });
+}
+
 async function initializeDatabase(): Promise<void> {
   const sqlite3 = await sqlite3InitModule();
 
@@ -62,7 +92,13 @@ async function initializeDatabase(): Promise<void> {
   const db = new pool.OpfsSAHPoolDb(databasePath);
 
   try {
-    migrate(db, [schemaV1, migration002]);
+    migrate(db, [
+      schemaV1,
+      migration002,
+      migration003,
+      migration004,
+      migration005,
+    ]);
 
     const schemaVersion: number = Number(db.selectValue('PRAGMA user_version'));
 
@@ -99,7 +135,8 @@ async function initializeDatabase(): Promise<void> {
 
           case 'getParties': {
             const rows: unknown[] = db.selectObjects(`
-              SELECT id, name, phone, email, address, created_at
+              SELECT id, name, phone, email,
+                address_line1, address_line2, city, state, zip, created_at
               FROM parties
               ORDER BY name
             `);
@@ -117,6 +154,28 @@ async function initializeDatabase(): Promise<void> {
             };
 
             self.postMessage(response);
+            break;
+          }
+
+          case 'getCategories': {
+            const rows: unknown[] = db.selectObjects(`
+              SELECT id, name, kind, is_default
+              FROM categories
+              WHERE is_archived = 0
+              ORDER BY kind, name
+            `);
+
+            const categories = rows.map((row: unknown): Category => {
+              if (!isCategoryRow(row))
+                throw new Error('Unexpected category row shape.');
+              return mapCategory(row);
+            });
+
+            self.postMessage({
+              id: request.id,
+              type: 'categories',
+              categories,
+            } satisfies DatabaseResponse);
             break;
           }
 
@@ -238,16 +297,50 @@ async function initializeDatabase(): Promise<void> {
             break;
           }
 
+          case 'createCategory': {
+            const name: string = normalizeName('Category', request.input.name);
+            const kind: CategoryKind = request.input.kind;
+
+            const row: unknown = db.selectObject(
+              'INSERT INTO categories (id, name, kind) VALUES (?, ?, ?) RETURNING id, name, kind, is_default',
+              [crypto.randomUUID(), name, kind],
+            );
+            if (!isCategoryRow(row))
+              throw new Error('Category creation failed.');
+
+            self.postMessage({
+              id: request.id,
+              type: 'categoryCreated',
+              category: mapCategory(row),
+            } satisfies DatabaseResponse);
+            break;
+          }
+
           case 'createParty': {
             const name: string = normalizeName('Party', request.input.name);
             const phone: string | null = request.input.phone?.trim() || null;
             const email: string | null = request.input.email?.trim() || null;
-            const address: string | null =
-              request.input.address?.trim() || null;
+            const addressLine1: string | null =
+              request.input.addressLine1?.trim() || null;
+            const addressLine2: string | null =
+              request.input.addressLine2?.trim() || null;
+            const city: string | null = request.input.city?.trim() || null;
+            const state: string | null = request.input.state?.trim() || null;
+            const zip: string | null = request.input.zip?.trim() || null;
 
             const row: unknown = db.selectObject(
-              'INSERT INTO parties (id, name, phone, email, address) VALUES (?, ?, ?, ?, ?) RETURNING id, name, phone, email, address, created_at',
-              [crypto.randomUUID(), name, phone, email, address],
+              'INSERT INTO parties (id, name, phone, email, address_line1, address_line2, city, state, zip) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id, name, phone, email, address_line1, address_line2, city, state, zip, created_at',
+              [
+                crypto.randomUUID(),
+                name,
+                phone,
+                email,
+                addressLine1,
+                addressLine2,
+                city,
+                state,
+                zip,
+              ],
             );
             if (!isPartyRow(row)) throw new Error('Party creation failed.');
 
@@ -255,6 +348,61 @@ async function initializeDatabase(): Promise<void> {
               id: request.id,
               type: 'partyCreated',
               party: mapParty(row),
+            } satisfies DatabaseResponse);
+            break;
+          }
+
+          case 'setDefaultCategory': {
+            const row: unknown = db.selectObject(
+              'SELECT id, name, kind, is_default FROM categories WHERE id = ?',
+              [request.categoryId],
+            );
+            if (!isCategoryRow(row)) throw new Error('Category not found.');
+
+            setCategoryDefault(db, request.categoryId, row.kind);
+
+            self.postMessage({
+              id: request.id,
+              type: 'defaultCategoryChanged',
+            } satisfies DatabaseResponse);
+            break;
+          }
+
+          case 'updateCategoryName': {
+            const name: string = normalizeName('Category', request.input.name);
+            const row: unknown = db.selectObject(
+              'UPDATE categories SET name = ? WHERE id = ? RETURNING id, name, kind, is_default',
+              [name, request.categoryId],
+            );
+            if (!isCategoryRow(row)) throw new Error('Category update failed.');
+
+            self.postMessage({
+              id: request.id,
+              type: 'categoryUpdated',
+              category: mapCategory(row),
+            } satisfies DatabaseResponse);
+            break;
+          }
+
+          case 'removeCategory': {
+            const row: unknown = db.selectObject(
+              'SELECT id, name, kind, is_default FROM categories WHERE id = ?',
+              [request.categoryId],
+            );
+            if (!isCategoryRow(row)) throw new Error('Category not found.');
+
+            if (row.is_default === 1) {
+              throw new Error('The default category cannot be removed.');
+            }
+
+            db.exec({
+              sql: 'DELETE FROM categories WHERE id = ?',
+              bind: [request.categoryId],
+            });
+
+            self.postMessage({
+              id: request.id,
+              type: 'categoryRemoved',
             } satisfies DatabaseResponse);
             break;
           }
@@ -276,12 +424,27 @@ async function initializeDatabase(): Promise<void> {
             const name: string = normalizeName('Party', request.input.name);
             const phone: string | null = request.input.phone?.trim() || null;
             const email: string | null = request.input.email?.trim() || null;
-            const address: string | null =
-              request.input.address?.trim() || null;
+            const addressLine1: string | null =
+              request.input.addressLine1?.trim() || null;
+            const addressLine2: string | null =
+              request.input.addressLine2?.trim() || null;
+            const city: string | null = request.input.city?.trim() || null;
+            const state: string | null = request.input.state?.trim() || null;
+            const zip: string | null = request.input.zip?.trim() || null;
 
             const row: unknown = db.selectObject(
-              'UPDATE parties SET name = ?, phone = ?, email = ?, address = ? WHERE id = ? RETURNING id, name, phone, email, address, created_at',
-              [name, phone, email, address, request.partyId],
+              'UPDATE parties SET name = ?, phone = ?, email = ?, address_line1 = ?, address_line2 = ?, city = ?, state = ?, zip = ? WHERE id = ? RETURNING id, name, phone, email, address_line1, address_line2, city, state, zip, created_at',
+              [
+                name,
+                phone,
+                email,
+                addressLine1,
+                addressLine2,
+                city,
+                state,
+                zip,
+                request.partyId,
+              ],
             );
             if (!isPartyRow(row)) throw new Error('Party update failed.');
 
@@ -300,6 +463,17 @@ async function initializeDatabase(): Promise<void> {
               db.exec('DELETE FROM budget_allocations');
               db.exec('DELETE FROM goals');
               db.exec('DELETE FROM categories');
+              db.exec({
+                sql: 'INSERT INTO categories (id, name, kind, is_default) VALUES (?, ?, ?, 1), (?, ?, ?, 1)',
+                bind: [
+                  DEFAULT_EXPENSE_CATEGORY_ID,
+                  'Uncategorized',
+                  'expense',
+                  DEFAULT_INCOME_CATEGORY_ID,
+                  'Uncategorized',
+                  'income',
+                ],
+              });
               db.exec(
                 "DELETE FROM accounts WHERE type IN ('asset', 'liability')",
               );
