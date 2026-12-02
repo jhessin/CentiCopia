@@ -11,6 +11,8 @@ import type {
   UpdateAccountInput,
   Category,
   CategoryKind,
+  CreateTransactionInput,
+  TransactionSummary,
 } from './db/types';
 
 const database = new DatabaseClient();
@@ -52,10 +54,77 @@ const showArchived = getElement<HTMLInputElement>('#show-archived');
 const showAdmin = getElement<HTMLInputElement>('#show-admin');
 const accountList = getElement<HTMLUListElement>('#account-list');
 const accountCount = getElement<HTMLParagraphElement>('#account-count');
+const addAccountPanel = getElement<HTMLElement>(
+  'section[aria-labelledby="add-title"]',
+);
+const accountsPanel = getElement<HTMLElement>('#accounts-panel');
+const accountDetailPanel = getElement<HTMLElement>('#account-detail-panel');
+const accountDetailTitle = getElement<HTMLHeadingElement>(
+  '#account-detail-title',
+);
+const accountDetailBalance = getElement<HTMLParagraphElement>(
+  '#account-detail-balance',
+);
+const accountTransactionCount = getElement<HTMLParagraphElement>(
+  '#account-transaction-count',
+);
+const accountTransactionList = getElement<HTMLUListElement>(
+  '#account-transaction-list',
+);
+const newTransactionButton = getElement<HTMLButtonElement>(
+  '#new-transaction-button',
+);
 const status = getElement<HTMLParagraphElement>('#status');
 const databaseInfo = getElement<HTMLElement>('#database-info');
 const netWorthText = getElement<HTMLParagraphElement>('#net-worth');
 const resetButton = getElement<HTMLButtonElement>('#reset-button');
+const transactionForm = getElement<HTMLFormElement>('#transaction-form');
+const transactionKindSelect =
+  getElement<HTMLSelectElement>('#transaction-kind');
+const transactionAccountSelect = getElement<HTMLSelectElement>(
+  '#transaction-account',
+);
+const transactionToAccountSelect = getElement<HTMLSelectElement>(
+  '#transaction-to-account',
+);
+const transactionTransferRow = getElement<HTMLDivElement>(
+  '#transaction-transfer-row',
+);
+const transactionPartySelect =
+  getElement<HTMLSelectElement>('#transaction-party');
+const transactionPartyNewNameInput = getElement<HTMLInputElement>(
+  '#transaction-party-new-name',
+);
+const transactionPartyRow = getElement<HTMLDivElement>(
+  '#transaction-party-row',
+);
+const transactionCategorySelect = getElement<HTMLSelectElement>(
+  '#transaction-category',
+);
+const transactionCategoryNewNameInput = getElement<HTMLInputElement>(
+  '#transaction-category-new-name',
+);
+const transactionCategoryRow = getElement<HTMLDivElement>(
+  '#transaction-category-row',
+);
+const transactionAmountInput = getElement<HTMLInputElement>(
+  '#transaction-amount',
+);
+const transactionDateInput = getElement<HTMLInputElement>('#transaction-date');
+const transactionStatusSelect = getElement<HTMLSelectElement>(
+  '#transaction-status',
+);
+const transactionMemoInput = getElement<HTMLInputElement>('#transaction-memo');
+const addTransactionButton = getElement<HTMLButtonElement>(
+  '#add-transaction-button',
+);
+const addTransactionTitle = getElement<HTMLHeadingElement>(
+  '#add-transaction-title',
+);
+const transactionDialog = getElement<HTMLDialogElement>('#transaction-dialog');
+const closeTransactionDialogButton = getElement<HTMLButtonElement>(
+  '#close-transaction-dialog',
+);
 const partyForm = getElement<HTMLFormElement>('#party-form');
 const partyNameInput = getElement<HTMLInputElement>('#party-name');
 const addPartyButton = getElement<HTMLButtonElement>('#add-party-button');
@@ -125,26 +194,42 @@ const views = document.querySelectorAll<HTMLElement>(
   '#view-accounts, #view-parties, #view-categories',
 );
 
+function showView(name: string): void {
+  for (const tab of viewTabs) {
+    const isAccountsTab = tab.dataset.view === 'accounts';
+    const active =
+      tab.dataset.view === name &&
+      !(isAccountsTab && name === 'accounts' && selectedAccountId !== null);
+    tab.classList.toggle('is-active', active);
+  }
+
+  for (const view of views) {
+    view.hidden = view.id !== `view-${name}`;
+  }
+
+  viewMenu.classList.remove('is-open');
+  menuToggle.setAttribute('aria-expanded', 'false');
+}
+
 for (const tab of viewTabs) {
   tab.addEventListener('click', (): void => {
-    for (const other of viewTabs) {
-      other.classList.toggle('is-active', other === tab);
+    if (tab.dataset.view === 'accounts') {
+      selectedAccountId = null;
+      renderNavAccountGroups();
+      renderSelectedAccount();
     }
-
-    for (const view of views) {
-      view.hidden = view.id !== `view-${tab.dataset.view}`;
-    }
-
-    viewMenu.classList.remove('is-open');
-    menuToggle.setAttribute('aria-expanded', 'false');
+    showView(tab.dataset.view ?? 'accounts');
   });
 }
 
 let allAccounts: Account[] = [];
 let allParties: Party[] = [];
 let allCategories: Category[] = [];
+let allTransactions: TransactionSummary[] = [];
+let selectedAccountId: string | null = null;
 let editingCategory: Category | null = null;
 let editingPartyId: string | null = null;
+let editingTransactionId: string | null = null;
 
 let busy: boolean = true;
 
@@ -171,6 +256,20 @@ function setBusy(value: boolean): void {
   showArchived.disabled = value;
   showHidden.disabled = value;
   resetButton.disabled = value;
+  addTransactionButton.disabled = value;
+  newTransactionButton.disabled = value || selectedAccountId === null;
+
+  transactionKindSelect.disabled = value;
+  transactionAccountSelect.disabled = value;
+  transactionToAccountSelect.disabled = value;
+  transactionPartySelect.disabled = value;
+  transactionPartyNewNameInput.disabled = value;
+  transactionCategorySelect.disabled = value;
+  transactionCategoryNewNameInput.disabled = value;
+  transactionAmountInput.disabled = value;
+  transactionDateInput.disabled = value;
+  transactionStatusSelect.disabled = value;
+  transactionMemoInput.disabled = value;
   addPartyButton.disabled = value;
   refreshPartiesButton.disabled = value;
   partyNameInput.disabled = value;
@@ -193,9 +292,102 @@ function setBusy(value: boolean): void {
   cancelCategoryEditButton.disabled = value;
 }
 
+function addControlOption(
+  select: HTMLSelectElement,
+  value: string,
+  label: string,
+): void {
+  const option = document.createElement('option');
+  option.value = value;
+  option.textContent = label;
+  select.append(option);
+}
+
+function addNamedOptions(
+  select: HTMLSelectElement,
+  names: readonly string[],
+): void {
+  for (const name of names) {
+    const option = document.createElement('option');
+    option.value = `name:${name}`;
+    option.textContent = name;
+    select.append(option);
+  }
+}
+
+function fillAccountSelects(): void {
+  transactionAccountSelect.replaceChildren();
+  transactionToAccountSelect.replaceChildren();
+
+  for (const account of allAccounts) {
+    if (isAdmin(account) || account.isArchived || account.isHidden) continue;
+
+    for (const select of [
+      transactionAccountSelect,
+      transactionToAccountSelect,
+    ]) {
+      const option = document.createElement('option');
+      option.value = account.id;
+      option.textContent = account.name;
+      select.append(option);
+    }
+  }
+}
+
+function fillPartySelect(): void {
+  transactionPartySelect.replaceChildren();
+  addControlOption(transactionPartySelect, 'new', 'New party...');
+  addNamedOptions(
+    transactionPartySelect,
+    allParties.map((party: Party): string => party.name),
+  );
+}
+
+function fillCategorySelect(kind: 'expense' | 'income'): void {
+  transactionCategorySelect.replaceChildren();
+  addControlOption(transactionCategorySelect, 'new', 'New category...');
+  for (const category of allCategories.filter(
+    (c: Category): boolean => c.kind === kind,
+  )) {
+    const option = document.createElement('option');
+    option.value = `name:${category.name}`;
+    option.textContent = category.isDefault
+      ? `${category.name} (default)`
+      : category.name;
+    transactionCategorySelect.append(option);
+  }
+}
+
+function syncNewNameInputs(): void {
+  transactionPartyNewNameInput.hidden = transactionPartySelect.value !== 'new';
+  transactionCategoryNewNameInput.hidden =
+    transactionCategorySelect.value !== 'new';
+}
+
+function syncTransactionFields(): void {
+  const kind: string = transactionKindSelect.value;
+  const isTransfer: boolean = kind === 'transfer';
+  transactionTransferRow.hidden = !isTransfer;
+  transactionPartyRow.hidden = isTransfer;
+  transactionCategoryRow.hidden = isTransfer;
+  syncNewNameInputs();
+}
+
+function onKindChange(): void {
+  const kind: string = transactionKindSelect.value;
+  if (kind === 'expense' || kind === 'income') fillCategorySelect(kind);
+  syncTransactionFields();
+}
+
 function todayLocal(): string {
   // en-CA formats as YYYY-MM-DD in the user's local time zone.
   return new Date().toLocaleDateString('en-CA');
+}
+
+function formatAmountFromDigits(digits: string): string {
+  const cents = Number.parseInt(digits, 10);
+  if (Number.isNaN(cents)) return '';
+  return (cents / 100).toFixed(2);
 }
 
 function resetForm(): void {
@@ -259,6 +451,118 @@ function isAdmin(account: Account): boolean {
   return !['asset', 'liability'].includes(account.type);
 }
 
+function selectedAccountTransactions(): TransactionSummary[] {
+  if (selectedAccountId === null) return [];
+  return allTransactions
+    .filter(
+      (transaction: TransactionSummary): boolean =>
+        transaction.accountId === selectedAccountId ||
+        transaction.transferAccountId === selectedAccountId,
+    )
+    .sort((a: TransactionSummary, b: TransactionSummary): number =>
+      a.occurredOn.localeCompare(b.occurredOn),
+    );
+}
+
+function openEditTransactionDialog(transaction: TransactionSummary): void {
+  editingTransactionId = transaction.id;
+  addTransactionTitle.textContent = 'Edit Transaction';
+  addTransactionButton.textContent = 'Save Changes';
+  transactionForm.reset();
+  transactionKindSelect.value = transaction.kind;
+  if (transaction.kind === 'expense' || transaction.kind === 'income') {
+    fillCategorySelect(transaction.kind);
+  }
+  transactionAccountSelect.value = transaction.accountId;
+  if (
+    transaction.kind === 'transfer' &&
+    transaction.transferAccountId !== null
+  ) {
+    transactionToAccountSelect.value = transaction.transferAccountId;
+  }
+  transactionDateInput.value = transaction.occurredOn;
+  transactionAmountInput.value = (transaction.amountCents / 100).toFixed(2);
+  transactionStatusSelect.value = transaction.status;
+  transactionMemoInput.value = transaction.memo ?? '';
+  if (transaction.kind === 'expense' || transaction.kind === 'income') {
+    if (transaction.partyName !== null) {
+      transactionPartySelect.value = `name:${transaction.partyName}`;
+    }
+    transactionPartyNewNameInput.value = '';
+    if (transaction.categoryName !== null) {
+      transactionCategorySelect.value = `name:${transaction.categoryName}`;
+    } else {
+      const def = allCategories.find(
+        (c: Category): boolean => c.kind === transaction.kind && c.isDefault,
+      );
+      if (def !== undefined) {
+        transactionCategorySelect.value = `name:${def.name}`;
+      }
+    }
+    transactionCategoryNewNameInput.value = '';
+  }
+  syncTransactionFields();
+  transactionDialog.showModal();
+}
+
+function renderAccountTransactions(): void {
+  const transactions: TransactionSummary[] = selectedAccountTransactions();
+  accountTransactionList.replaceChildren();
+  accountTransactionCount.textContent =
+    selectedAccountId === null
+      ? 'No account selected.'
+      : `${transactions.length} transaction${
+          transactions.length === 1 ? '' : 's'
+        }`;
+
+  if (selectedAccountId === null) return;
+
+  if (transactions.length === 0) {
+    const empty = document.createElement('li');
+    empty.className = 'empty-state';
+    empty.textContent = 'No transactions for this account yet.';
+    accountTransactionList.append(empty);
+    return;
+  }
+
+  for (const transaction of transactions) {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'account-item account-item-button';
+    button.textContent = `${transaction.occurredOn} · ${transaction.kind} · ${formatCents(transaction.amountCents)}`;
+    button.addEventListener('click', (): void => {
+      openEditTransactionDialog(transaction);
+    });
+    item.append(button);
+    accountTransactionList.append(item);
+  }
+}
+
+function renderSelectedAccount(): void {
+  const account: Account | undefined = allAccounts.find(
+    (item: Account): boolean => item.id === selectedAccountId,
+  );
+  const selected: boolean = account !== undefined;
+  accountsPanel.hidden = selected;
+  accountDetailPanel.hidden = !selected;
+  addAccountPanel.hidden = selected;
+  newTransactionButton.disabled = busy || selectedAccountId === null;
+  renderAccountTransactions();
+  if (account === undefined) return;
+  accountDetailTitle.textContent = account.name;
+  accountDetailBalance.textContent =
+    `${formatCents(account.clearedBalanceCents)} cleared · ` +
+    `${formatCents(account.projectedBalanceCents)} projected`;
+}
+
+function selectAccount(accountId: string): void {
+  selectedAccountId = accountId;
+  showView('accounts');
+  renderNavAccountGroups();
+  renderSelectedAccount();
+}
+
 function renderNavAccountGroups(): void {
   navAccountGroups.replaceChildren();
 
@@ -271,9 +575,12 @@ function renderNavAccountGroups(): void {
     summary.textContent = subtypeLabel(subtype);
     group.append(summary);
     for (const account of matches) {
-      const row = document.createElement('span');
+      const row = document.createElement('button');
+      row.type = 'button';
       row.className = 'nav-account';
+      row.classList.toggle('is-active', account.id === selectedAccountId);
       row.textContent = account.name;
+      row.addEventListener('click', (): void => selectAccount(account.id));
       group.append(row);
     }
     navAccountGroups.append(group);
@@ -294,14 +601,12 @@ function renderAccounts(accounts: Account[] = allAccounts): void {
 
   accountCount.textContent = `${visible.length} account${visible.length === 1 ? '' : 's'}`;
 
-  netWorthText.textContent = `Net worth: ${formatCents(
+  netWorthText.textContent = `Net worth (projected): ${formatCents(
     netWorth(
-      accounts.map((account) => {
-        return {
-          type: account.type,
-          balanceCents: account.balanceCents,
-        };
-      }),
+      accounts.map((account) => ({
+        type: account.type,
+        balanceCents: account.projectedBalanceCents,
+      })),
     ),
   )}`;
 
@@ -372,10 +677,12 @@ function renderAccounts(accounts: Account[] = allAccounts): void {
 
     const balance = document.createElement('span');
     balance.className = 'account-balance';
+    const cleared = formatCents(account.clearedBalanceCents);
+    const projected = formatCents(account.projectedBalanceCents);
     balance.textContent =
       account.type === 'liability'
-        ? `${formatCents(account.balanceCents)} owed`
-        : formatCents(account.balanceCents);
+        ? `${cleared} cleared · ${projected} projected owed`
+        : `${cleared} cleared · ${projected} projected`;
 
     item.append(details, balance, badge, actions);
     accountList.append(item);
@@ -386,6 +693,13 @@ async function refreshAccounts(): Promise<void> {
   allAccounts = await database.getAccounts();
   renderAccounts();
   renderNavAccountGroups();
+  renderSelectedAccount();
+  fillAccountSelects();
+}
+
+async function refreshTransactions(): Promise<void> {
+  allTransactions = await database.getTransactions();
+  renderAccountTransactions();
 }
 
 function openPartyEditor(party: Party): void {
@@ -613,6 +927,7 @@ partyEditForm.addEventListener('submit', (event: SubmitEvent): void => {
 async function refreshParties(): Promise<void> {
   allParties = await database.getParties();
   renderParties();
+  fillPartySelect();
 }
 
 refreshPartiesButton.addEventListener('click', (): void => {
@@ -654,6 +969,9 @@ categoryEditForm.addEventListener('submit', (event: SubmitEvent): void => {
 async function refreshCategories(): Promise<void> {
   allCategories = await database.getCategories();
   renderCategories();
+  const kind: string = transactionKindSelect.value;
+  fillCategorySelect(kind === 'income' ? 'income' : 'expense');
+  syncTransactionFields();
 }
 
 refreshCategoriesButton.addEventListener('click', (): void => {
@@ -749,6 +1067,139 @@ refreshButton.addEventListener('click', (): void => {
   void runAction(refreshAccounts, 'Accounts refreshed successfully.');
 });
 
+transactionKindSelect.addEventListener('change', onKindChange);
+transactionPartySelect.addEventListener('change', syncNewNameInputs);
+transactionCategorySelect.addEventListener('change', syncNewNameInputs);
+
+transactionAmountInput.addEventListener('input', (): void => {
+  const digits = transactionAmountInput.value.replace(/\D/g, '');
+  if (digits === '') {
+    transactionAmountInput.value = '';
+    return;
+  }
+  transactionAmountInput.value = formatAmountFromDigits(digits);
+});
+
+newTransactionButton.addEventListener('click', (): void => {
+  if (selectedAccountId === null) return;
+  editingTransactionId = null;
+  addTransactionTitle.textContent = 'Add Transaction';
+  addTransactionButton.textContent = 'Add Transaction';
+  transactionForm.reset();
+  transactionDateInput.value = todayLocal();
+  transactionStatusSelect.value = 'planned';
+  transactionKindSelect.value = 'expense';
+  fillCategorySelect('expense');
+  transactionAccountSelect.value = selectedAccountId;
+  syncTransactionFields();
+  transactionDialog.showModal();
+});
+
+closeTransactionDialogButton.addEventListener('click', (): void => {
+  transactionDialog.close();
+});
+
+transactionForm.addEventListener('submit', (event: SubmitEvent): void => {
+  event.preventDefault();
+
+  void runAction(
+    async (): Promise<void> => {
+      const kind = transactionKindSelect.value;
+      const amountCents = parseCents(transactionAmountInput.value.trim());
+      if (amountCents === null || amountCents <= 0) {
+        throw new Error('Amount must be a positive number like 12.34.');
+      }
+
+      const occurredOn = transactionDateInput.value;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(occurredOn)) {
+        throw new Error('Please enter a valid date.');
+      }
+
+      const status = transactionStatusSelect.value;
+      if (status !== 'planned' && status !== 'pending' && status !== 'posted') {
+        throw new Error('Invalid status.');
+      }
+
+      const memo = transactionMemoInput.value.trim();
+
+      let input: CreateTransactionInput;
+
+      if (kind === 'transfer') {
+        const accountId = transactionAccountSelect.value;
+        const transferAccountId = transactionToAccountSelect.value;
+        if (accountId === transferAccountId) {
+          throw new Error('Source and destination accounts must be different.');
+        }
+        input = {
+          kind: 'transfer',
+          accountId,
+          transferAccountId,
+          occurredOn,
+          amountCents,
+          status,
+          memo: memo === '' ? null : memo,
+        };
+      } else if (kind === 'expense' || kind === 'income') {
+        const partyValue = transactionPartySelect.value;
+        let partyName = '';
+        if (partyValue === 'new') {
+          partyName = transactionPartyNewNameInput.value.trim();
+          if (partyName.length === 0) {
+            throw new Error('Please enter a party name.');
+          }
+        } else if (partyValue.startsWith('name:')) {
+          partyName = partyValue.slice(5);
+        } else {
+          throw new Error('Please choose a party.');
+        }
+
+        const categoryValue = transactionCategorySelect.value;
+        let categoryName: string | undefined;
+        if (categoryValue === 'new') {
+          const newCategoryName = transactionCategoryNewNameInput.value.trim();
+          if (newCategoryName.length === 0) {
+            throw new Error('Please enter a category name.');
+          }
+          categoryName = newCategoryName;
+        } else if (categoryValue.startsWith('name:')) {
+          categoryName = categoryValue.slice(5);
+        } else {
+          throw new Error('Please choose a category.');
+        }
+
+        input = {
+          kind,
+          accountId: transactionAccountSelect.value,
+          partyName,
+          categoryName,
+          occurredOn,
+          amountCents,
+          status,
+          memo: memo === '' ? null : memo,
+        };
+      } else {
+        throw new Error('Invalid transaction type.');
+      }
+
+      if (editingTransactionId !== null) {
+        await database.updateTransaction({
+          id: editingTransactionId,
+          ...input,
+        });
+      } else {
+        await database.createTransaction(input);
+      }
+      transactionDialog.close();
+      editingTransactionId = null;
+      await refreshAccounts();
+      await refreshTransactions();
+    },
+    editingTransactionId !== null
+      ? 'Transaction updated successfully.'
+      : 'Transaction created successfully.',
+  );
+});
+
 resetButton.addEventListener('click', (): void => {
   const phrase: string | null = window.prompt(
     'Type DELETE MY DATA to erase all accounts and transactions. Backups are not created automatically.',
@@ -778,6 +1229,11 @@ async function initializeApp(): Promise<void> {
     await refreshAccounts();
     await refreshParties();
     await refreshCategories();
+    await refreshTransactions();
+    fillAccountSelects();
+    fillPartySelect();
+    fillCategorySelect('expense');
+    syncTransactionFields();
 
     setStatus('Local database connected.', 'success');
     setBusy(false);

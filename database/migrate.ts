@@ -8,7 +8,7 @@ export function migrate(
   db: SqliteDatabase,
   migrations: readonly string[],
 ): void {
-  db.exec('PRAGMA foreign_keys = ON');
+  db.exec('PRAGMA foreign_keys = OFF');
   const current = Number(db.selectValue('PRAGMA user_version'));
   if (!Number.isInteger(current) || current < 0)
     throw new Error('Invalid schema version');
@@ -19,6 +19,11 @@ export function migrate(
     db.exec('BEGIN IMMEDIATE');
     try {
       db.exec(migrations[version - 1]);
+      const broken: unknown = db.selectValue(
+        'SELECT count(*) FROM pragma_foreign_key_check',
+      );
+      if (Number(broken) !== 0)
+        throw new Error('Migration left broken references.');
       db.exec(`PRAGMA user_version = ${version}`);
       db.exec('COMMIT');
     } catch (error) {
@@ -26,4 +31,6 @@ export function migrate(
       throw error;
     }
   }
+
+  db.exec('PRAGMA foreign_keys = ON');
 }

@@ -154,6 +154,10 @@ select {
   align-items: start;
 }
 
+#view-accounts.dashboard:has(#account-detail-panel:not([hidden])) {
+  grid-template-columns: 1fr;
+}
+
 /* Panels */
 
 .panel {
@@ -296,6 +300,7 @@ button:disabled {
   list-style: none;
   margin: 1rem 0 0;
   padding: 0;
+  width: 100%;
 }
 
 .net-worth {
@@ -316,6 +321,20 @@ button:disabled {
   gap: 1rem;
   padding: 1rem 0;
   border-bottom: 1px solid #e5e7eb;
+}
+
+.account-item-button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.account-item-button:hover {
+  background: #f9fafb;
 }
 
 .account-item:last-child {

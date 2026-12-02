@@ -15,7 +15,8 @@ export interface Account {
   name: string;
   type: AccountType;
   subtype: string;
-  balanceCents: number;
+  clearedBalanceCents: number;
+  projectedBalanceCents: number;
   openingDate: string | null;
   isHidden: boolean;
   isArchived: boolean;
@@ -87,4 +88,46 @@ export interface CreateCategoryInput {
 
 export interface UpdateCategoryNameInput {
   name: string;
+}
+
+export type TransactionStatus = 'planned' | 'pending' | 'posted';
+
+export type TransactionKind = 'expense' | 'income' | 'transfer';
+
+interface TransactionDraft {
+  occurredOn: string;
+  amountCents: number;
+  status: TransactionStatus;
+  memo?: string | null;
+}
+
+interface ExpenseOrIncomeInput extends TransactionDraft {
+  kind: 'expense' | 'income';
+  accountId: string;
+  partyName: string;
+  categoryName?: string;
+}
+
+interface TransferInput extends TransactionDraft {
+  kind: 'transfer';
+  accountId: string;
+  transferAccountId: string;
+}
+export type CreateTransactionInput = ExpenseOrIncomeInput | TransferInput;
+
+export type UpdateTransactionInput = CreateTransactionInput & { id: string };
+
+export interface TransactionSummary {
+  id: string;
+  accountId: string;
+  transferAccountId: string | null;
+  occurredOn: string;
+  status: TransactionStatus;
+  kind: TransactionKind;
+  amountCents: number;
+  accountName: string;
+  transferAccountName: string | null;
+  partyName: string | null;
+  categoryName: string | null;
+  memo: string | null;
 }

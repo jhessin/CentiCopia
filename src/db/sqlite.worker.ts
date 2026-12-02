@@ -6,6 +6,8 @@ import migration002 from '../../database/migration_002_parties.sql?raw';
 import migration003 from '../../database/migration_003_categories.sql?raw';
 import migration004 from '../../database/migration_004_party_address_cleanup.sql?raw';
 import migration005 from '../../database/migration_005_category_defaults.sql?raw';
+import migration006 from '../../database/migration_006_transaction_party.sql?raw';
+import migration007 from '../../database/migration_007_fix_transaction_status.sql?raw';
 import { migrate } from '../../database/migrate';
 import { isIsoDate } from '../core/dates';
 import {
@@ -13,10 +15,14 @@ import {
   DEFAULT_INCOME_CATEGORY_ID,
 } from '../core/categories';
 import {
+  buildCashflowEntries,
   buildOpeningEntries,
+  buildTransferEntries,
   DEFAULT_BUDGET_ID,
   isBalanced,
+  OPENING_BALANCES_ACCOUNT_ID,
 } from '../core/ledger';
+import type { EntryDraft } from '../core/ledger';
 
 import type { DatabaseRequest, DatabaseResponse } from './protocol';
 
@@ -30,6 +36,8 @@ import type {
   Category,
   CategoryKind,
   CreateCategoryInput,
+  CreateTransactionInput,
+  TransactionSummary,
   UpdateCategoryNameInput,
 } from './types';
 
@@ -39,20 +47,50 @@ import { normalizeAccountName } from '../core/accounts';
 import { normalizeName } from '../core/names';
 import { mapParty, isPartyRow } from './party.mapper';
 import { mapCategory, isCategoryRow } from './category.mapper';
+import { mapTransactions, isTransactionRow } from './transaction.mapper';
+import type { TransactionRow } from './transaction.mapper';
 
 const ACCOUNT_SELECT: string = `
   SELECT
     a.id, a.name, a.type, a.subtype, a.opening_date,
     a.is_hidden, a.is_archived, a.created_at,
-    COALESCE(SUM(e.amount_cents), 0) AS balance_cents
+    COALESCE(SUM(CASE WHEN e.status = 'posted' THEN e.amount_cents ELSE 0 END), 0) AS cleared_balance_cents,
+    COALESCE(SUM(e.amount_cents), 0) AS projected_balance_cents
   FROM accounts a
   LEFT JOIN (
-    SELECT en.account_id, en.amount_cents
+    SELECT en.account_id, en.amount_cents, t.status
     FROM entries en
     JOIN transactions t ON t.id = en.transaction_id
-    WHERE t.status != 'void'
   ) e ON e.account_id = a.id
 `;
+
+const TRANSACTION_SELECT: string = `
+  SELECT
+    t.id, t.occurred_on, t.status, t.memo,
+    p.name AS party_name,
+    e.account_id, a.name AS account_name, a.type AS account_type,
+    e.amount_cents, c.name AS category_name
+  FROM transactions t
+  JOIN entries e ON e.transaction_id = t.id
+  JOIN accounts a ON a.id = e.account_id
+  LEFT JOIN categories c ON c.id = e.category_id
+  LEFT JOIN parties p ON p.id = t.party_id
+  WHERE NOT EXISTS (
+    SELECT 1 FROM entries opening
+    WHERE opening.transaction_id = t.id
+      AND opening.account_id = ?
+  )
+`;
+
+function toTransactionRows(rows: readonly unknown[]): TransactionRow[] {
+  return rows.map((row: unknown): TransactionRow => {
+    if (!isTransactionRow(row)) {
+      throw new Error('Unexpected transaction row shape.');
+    }
+
+    return row;
+  });
+}
 
 function getAccountType(subtype: AccountSubtype): AccountType {
   switch (subtype) {
@@ -82,6 +120,198 @@ function setCategoryDefault(
   });
 }
 
+function categoryIdByName(
+  db: Database,
+  kind: 'expense' | 'income',
+  requested: string,
+): string {
+  const name: string = normalizeName('Category', requested);
+  const existing: unknown = db.selectValue(
+    'SELECT id FROM categories WHERE kind = ? AND lower(trim(name)) = lower(trim(?))',
+    [kind, name],
+  );
+  if (typeof existing === 'string') return existing;
+
+  const created: unknown = db.selectValue(
+    'INSERT INTO categories (id, name, kind) VALUES (?, ?, ?) RETURNING id',
+    [crypto.randomUUID(), name, kind],
+  );
+  if (typeof created !== 'string') {
+    throw new Error('Category creation failed.');
+  }
+
+  return created;
+}
+
+function resolveCategoryId(
+  db: Database,
+  kind: 'expense' | 'income',
+  requested: string | undefined,
+): string {
+  const name: string = requested?.trim() ?? '';
+  if (name.length > 0) return categoryIdByName(db, kind, name);
+
+  const fallback: unknown = db.selectValue(
+    'SELECT id FROM categories WHERE kind = ? AND is_default = 1',
+    [kind],
+  );
+  if (typeof fallback !== 'string') {
+    throw new Error('No default category is set.');
+  }
+
+  return fallback;
+}
+
+function partyIdByName(db: Database, requested: string): string {
+  const name: string = normalizeName('Party', requested);
+  const existing: unknown = db.selectValue(
+    'SELECT id FROM parties WHERE lower(trim(name)) = lower(trim(?))',
+    [name],
+  );
+  if (typeof existing === 'string') return existing;
+
+  const created: unknown = db.selectValue(
+    'INSERT INTO parties (id, name) VALUES (?, ?) RETURNING id',
+    [crypto.randomUUID(), name],
+  );
+  if (typeof created !== 'string') throw new Error('Party creation failed.');
+
+  return created;
+}
+
+function transactionPartyId(
+  db: Database,
+  input: CreateTransactionInput,
+): string | null {
+  return input.kind === 'transfer' ? null : partyIdByName(db, input.partyName);
+}
+
+function transactionEntries(
+  db: Database,
+  input: CreateTransactionInput,
+): EntryDraft[] {
+  if (input.kind === 'transfer') {
+    return buildTransferEntries(
+      input.accountId,
+      input.transferAccountId,
+      input.amountCents,
+    );
+  }
+
+  return buildCashflowEntries(
+    input.kind,
+    input.accountId,
+    input.amountCents,
+    resolveCategoryId(db, input.kind, input.categoryName),
+  );
+}
+
+function requireAccount(db: Database, accountId: string): void {
+  const id: unknown = db.selectValue(
+    'SELECT id FROM accounts WHERE id = ? AND is_archived = 0',
+    [accountId],
+  );
+
+  if (typeof id !== 'string') {
+    throw new Error('Choose an existing account.');
+  }
+}
+
+function validateTransactionInput(
+  db: Database,
+  input: CreateTransactionInput,
+): void {
+  if (!isIsoDate(input.occurredOn)) {
+    throw new Error('Transaction date must be a valid date.');
+  }
+
+  requireAccount(db, input.accountId);
+
+  if (input.kind === 'transfer') {
+    requireAccount(db, input.transferAccountId);
+  }
+}
+
+function insertTransactionRow(
+  db: Database,
+  transactionId: string,
+  input: CreateTransactionInput,
+  partyId: string | null,
+): void {
+  db.exec({
+    sql: `INSERT INTO transactions (id, occurred_on, status, memo, party_id)
+          VALUES (?, ?, ?, ?, ?)`,
+    bind: [
+      transactionId,
+      input.occurredOn,
+      input.status,
+      input.memo ?? null,
+      partyId,
+    ],
+  });
+}
+
+function insertEntry(
+  db: Database,
+  transactionId: string,
+  entry: EntryDraft,
+): void {
+  db.exec({
+    sql: `INSERT INTO entries (id, transaction_id, account_id, amount_cents, budget_id, category_id)
+          VALUES (?, ?, ?, ?, ?, ?)`,
+    bind: [
+      crypto.randomUUID(),
+      transactionId,
+      entry.accountId,
+      entry.amountCents,
+      DEFAULT_BUDGET_ID,
+      entry.categoryId ?? null,
+    ],
+  });
+}
+
+function insertTransaction(
+  db: Database,
+  input: CreateTransactionInput,
+): string {
+  const transactionId: string = crypto.randomUUID();
+
+  db.transaction((): void => {
+    const partyId: string | null = transactionPartyId(db, input);
+    const entries: EntryDraft[] = transactionEntries(db, input);
+
+    if (!isBalanced(entries.map((entry) => entry.amountCents))) {
+      throw new Error('Transaction entries are not balanced.');
+    }
+
+    insertTransactionRow(db, transactionId, input, partyId);
+    for (const entry of entries) {
+      insertEntry(db, transactionId, entry);
+    }
+  });
+
+  return transactionId;
+}
+
+function readTransactionSummary(
+  db: Database,
+  transactionId: string,
+): TransactionSummary {
+  const rows: unknown[] = db.selectObjects(
+    `${TRANSACTION_SELECT} AND t.id = ?`,
+    [OPENING_BALANCES_ACCOUNT_ID, transactionId],
+  );
+  const created: TransactionSummary | undefined = mapTransactions(
+    toTransactionRows(rows),
+  )[0];
+
+  if (created === undefined) {
+    throw new Error('Could not read the new transaction.');
+  }
+
+  return created;
+}
+
 async function initializeDatabase(): Promise<void> {
   const sqlite3 = await sqlite3InitModule();
 
@@ -98,6 +328,8 @@ async function initializeDatabase(): Promise<void> {
       migration003,
       migration004,
       migration005,
+      migration006,
+      migration007,
     ]);
 
     const schemaVersion: number = Number(db.selectValue('PRAGMA user_version'));
@@ -179,6 +411,75 @@ async function initializeDatabase(): Promise<void> {
             break;
           }
 
+          case 'getTransactions': {
+            const rows: unknown[] = db.selectObjects(
+              `${TRANSACTION_SELECT} ORDER BY t.occurred_on DESC, t.created_at DESC`,
+              [OPENING_BALANCES_ACCOUNT_ID],
+            );
+
+            const transactionRows: TransactionRow[] = toTransactionRows(rows);
+
+            self.postMessage({
+              id: request.id,
+              type: 'transactions',
+              transactions: mapTransactions(transactionRows),
+            } satisfies DatabaseResponse);
+            break;
+          }
+
+          case 'createTransaction': {
+            const input: CreateTransactionInput = request.input;
+            validateTransactionInput(db, input);
+
+            const transactionId: string = insertTransaction(db, input);
+            const created: TransactionSummary = readTransactionSummary(
+              db,
+              transactionId,
+            );
+
+            self.postMessage({
+              id: request.id,
+              type: 'transactionCreated',
+              transaction: created,
+            } satisfies DatabaseResponse);
+            break;
+          }
+
+          case 'updateTransaction': {
+            const input: CreateTransactionInput & { id: string } =
+              request.input;
+            validateTransactionInput(db, input);
+            db.transaction((): void => {
+              db.exec({
+                sql: 'DELETE FROM entries WHERE transaction_id = ?',
+                bind: [input.id],
+              });
+              db.exec({
+                sql: 'DELETE FROM transactions WHERE id = ?',
+                bind: [input.id],
+              });
+              const partyId: string | null = transactionPartyId(db, input);
+              const entries: EntryDraft[] = transactionEntries(db, input);
+              if (!isBalanced(entries.map((entry) => entry.amountCents))) {
+                throw new Error('Transaction entries are not balanced.');
+              }
+              insertTransactionRow(db, input.id, input, partyId);
+              for (const entry of entries) {
+                insertEntry(db, input.id, entry);
+              }
+            });
+            const updated: TransactionSummary = readTransactionSummary(
+              db,
+              input.id,
+            );
+            self.postMessage({
+              id: request.id,
+              type: 'transactionUpdated',
+              transaction: updated,
+            } satisfies DatabaseResponse);
+            break;
+          }
+
           case 'createAccount': {
             const input: CreateAccountInput = request.input;
 
@@ -254,8 +555,8 @@ async function initializeDatabase(): Promise<void> {
 
               db.exec({
                 sql: `
-                  INSERT INTO transactions (id, occurred_on, memo)
-                  VALUES ($id, $occurredOn, 'Opening balance')
+                  INSERT INTO transactions (id, occurred_on, memo, status)
+                  VALUES ($id, $occurredOn, 'Opening balance', 'posted')
                 `,
                 bind: { $id: transactionId, $occurredOn: openingDate },
               });
@@ -515,7 +816,10 @@ async function initializeDatabase(): Promise<void> {
               throw new Error('Account not found.');
             }
 
-            if (input.isArchived === true && existing.balance_cents !== 0) {
+            if (
+              input.isArchived === true &&
+              existing.projected_balance_cents !== 0
+            ) {
               throw new Error(
                 'Only accounts with a zero balance can be archived.',
               );

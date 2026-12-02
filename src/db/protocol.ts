@@ -8,6 +8,9 @@ import type {
   Category,
   CreateCategoryInput,
   UpdateCategoryNameInput,
+  CreateTransactionInput,
+  UpdateTransactionInput,
+  TransactionSummary,
 } from './types';
 
 export type DatabaseCommand =
@@ -43,7 +46,10 @@ export type DatabaseCommand =
       categoryId: string;
       input: UpdateCategoryNameInput;
     }
-  | { type: 'setDefaultCategory'; categoryId: string };
+  | { type: 'setDefaultCategory'; categoryId: string }
+  | { type: 'getTransactions' }
+  | { type: 'createTransaction'; input: CreateTransactionInput }
+  | { type: 'updateTransaction'; input: UpdateTransactionInput };
 
 export type DatabaseRequest = DatabaseCommand & { id: number };
 
@@ -122,4 +128,19 @@ export type DatabaseResponse =
   | {
       type: 'defaultCategoryChanged';
       id: number;
+    }
+  | {
+      type: 'transactions';
+      id: number;
+      transactions: TransactionSummary[];
+    }
+  | {
+      type: 'transactionCreated';
+      id: number;
+      transaction: TransactionSummary;
+    }
+  | {
+      type: 'transactionUpdated';
+      id: number;
+      transaction: TransactionSummary;
     };

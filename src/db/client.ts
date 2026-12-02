@@ -14,6 +14,9 @@ import type {
   Category,
   CreateCategoryInput,
   UpdateCategoryNameInput,
+  CreateTransactionInput,
+  UpdateTransactionInput,
+  TransactionSummary,
 } from './types';
 
 type Result = Extract<DatabaseResponse, { id: number }>;
@@ -249,5 +252,39 @@ export class DatabaseClient {
     if (response.type !== 'defaultCategoryChanged') {
       throw new Error('Unexpected database response.');
     }
+  }
+
+  public async getTransactions(): Promise<TransactionSummary[]> {
+    const response = await this.send({ type: 'getTransactions' });
+
+    if (response.type !== 'transactions') {
+      throw new Error('Unexpected database response.');
+    }
+
+    return response.transactions;
+  }
+
+  public async createTransaction(
+    input: CreateTransactionInput,
+  ): Promise<TransactionSummary> {
+    const response = await this.send({ type: 'createTransaction', input });
+
+    if (response.type !== 'transactionCreated') {
+      throw new Error('Unexpected database response.');
+    }
+
+    return response.transaction;
+  }
+
+  public async updateTransaction(
+    input: UpdateTransactionInput,
+  ): Promise<TransactionSummary> {
+    const response = await this.send({ type: 'updateTransaction', input });
+
+    if (response.type !== 'transactionUpdated') {
+      throw new Error('Unexpected database response.');
+    }
+
+    return response.transaction;
   }
 }

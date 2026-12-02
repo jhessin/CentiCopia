@@ -5,9 +5,15 @@ import {
   toDisplayBalance,
   netWorth,
   buildOpeningEntries,
+  buildCashflowEntries,
+  buildTransferEntries,
   EntryDraft,
 } from '../src/core/ledger';
-import { OPENING_BALANCES_ACCOUNT_ID } from '../src/core/ledger';
+import {
+  EXPENSES_ACCOUNT_ID,
+  INCOME_ACCOUNT_ID,
+  OPENING_BALANCES_ACCOUNT_ID,
+} from '../src/core/ledger';
 
 describe('isBalanced()', (): void => {
   it('accepts a two-entry transfer', (): void => {
@@ -118,5 +124,46 @@ describe('buildOpeningEntries()', (): void => {
     const entries: EntryDraft[] = buildOpeningEntries('0003', 'asset', 0);
 
     expect(entries).toStrictEqual([]);
+  });
+});
+
+describe('buildCashflowEntries()', (): void => {
+  it('posts an expense to the account and the Expenses account', (): void => {
+    expect(
+      buildCashflowEntries('expense', 'a1', 1200, 'groceries'),
+    ).toStrictEqual([
+      { accountId: 'a1', amountCents: -1200 },
+      {
+        accountId: EXPENSES_ACCOUNT_ID,
+        amountCents: 1200,
+        categoryId: 'groceries',
+      },
+    ]);
+  });
+
+  it('posts income to the account and the Income account', (): void => {
+    expect(buildCashflowEntries('income', 'a1', 5000, 'salary')).toStrictEqual([
+      { accountId: 'a1', amountCents: 5000 },
+      {
+        accountId: INCOME_ACCOUNT_ID,
+        amountCents: -5000,
+        categoryId: 'salary',
+      },
+    ]);
+  });
+});
+
+describe('buildTransferEntries()', (): void => {
+  it('moves money from one account to another', (): void => {
+    expect(buildTransferEntries('a1', 'a2', 2500)).toStrictEqual([
+      { accountId: 'a1', amountCents: -2500 },
+      { accountId: 'a2', amountCents: 2500 },
+    ]);
+  });
+
+  it('refuses a transfer to the same account', (): void => {
+    expect(() => buildTransferEntries('a1', 'a1', 2500)).toThrow(
+      'A transfer needs two different accounts.',
+    );
   });
 });

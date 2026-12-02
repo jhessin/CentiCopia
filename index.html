@@ -90,7 +90,11 @@
           </form>
         </section>
 
-        <section class="panel" aria-labelledby="accounts-title">
+        <section
+          class="panel"
+          id="accounts-panel"
+          aria-labelledby="accounts-title"
+        >
           <div class="section-heading">
             <h2 id="accounts-title">Accounts</h2>
             <button
@@ -120,6 +124,23 @@
           </div>
           <p id="net-worth" class="net-worth"></p>
           <ul id="account-list" class="account-list"></ul>
+        </section>
+
+        <section
+          class="panel"
+          id="account-detail-panel"
+          aria-labelledby="account-detail-title"
+          hidden
+        >
+          <div class="section-heading">
+            <h2 id="account-detail-title"></h2>
+            <button id="new-transaction-button" type="button" disabled>
+              New Transaction
+            </button>
+          </div>
+          <p id="account-detail-balance"></p>
+          <p id="account-transaction-count">No account selected.</p>
+          <ul id="account-transaction-list" class="account-list"></ul>
         </section>
       </main>
 
@@ -307,6 +328,101 @@
           ></ul>
         </section>
       </div>
+
+      <dialog id="transaction-dialog">
+        <div class="panel" aria-labelledby="add-transaction-title">
+          <div class="section-heading">
+            <h2 id="add-transaction-title">Add Transaction</h2>
+            <button
+              id="close-transaction-dialog"
+              type="button"
+              class="secondary-button"
+            >
+              Cancel
+            </button>
+          </div>
+          <form id="transaction-form">
+            <label for="transaction-kind">Type</label>
+            <select id="transaction-kind" name="kind">
+              <option value="expense">Expense</option>
+              <option value="income">Income</option>
+              <option value="transfer">Transfer</option>
+            </select>
+
+            <label for="transaction-account">Account</label>
+            <select id="transaction-account" name="account" required></select>
+
+            <div id="transaction-transfer-row" hidden>
+              <label for="transaction-to-account">To Account</label>
+              <select id="transaction-to-account" name="toAccount"></select>
+            </div>
+
+            <div id="transaction-party-row">
+              <label for="transaction-party">Party</label>
+              <select id="transaction-party" name="party">
+                <option value="new">New party...</option>
+              </select>
+              <input
+                id="transaction-party-new-name"
+                type="text"
+                maxlength="100"
+                placeholder="New party name"
+                autocomplete="off"
+                hidden
+              />
+            </div>
+
+            <div id="transaction-category-row">
+              <label for="transaction-category">Category</label>
+              <select id="transaction-category" name="category">
+                <option value="new">New category...</option>
+              </select>
+              <input
+                id="transaction-category-new-name"
+                type="text"
+                maxlength="100"
+                placeholder="New category name"
+                autocomplete="off"
+                hidden
+              />
+            </div>
+
+            <label for="transaction-amount">Amount</label>
+            <input
+              id="transaction-amount"
+              name="amount"
+              type="text"
+              inputmode="decimal"
+              placeholder="0.00"
+              autocomplete="off"
+              required
+            />
+
+            <label for="transaction-date">Date</label>
+            <input id="transaction-date" name="date" type="date" required />
+
+            <label for="transaction-status">Status</label>
+            <select id="transaction-status" name="status">
+              <option value="planned" selected>Planned</option>
+              <option value="pending">Pending</option>
+              <option value="posted">Posted</option>
+            </select>
+
+            <label for="transaction-memo">Memo (optional)</label>
+            <input
+              id="transaction-memo"
+              name="memo"
+              type="text"
+              maxlength="200"
+              autocomplete="off"
+            />
+
+            <button id="add-transaction-button" type="submit" disabled>
+              Add Transaction
+            </button>
+          </form>
+        </div>
+      </dialog>
 
       <footer class="app-footer">
         <p id="status" role="status" aria-live="polite">

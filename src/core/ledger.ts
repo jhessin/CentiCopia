@@ -10,6 +10,7 @@ export const DEFAULT_BUDGET_ID: string = '00000000-0000-4000-8000-000000000001';
 export interface EntryDraft {
   accountId: string;
   amountCents: number;
+  categoryId?: string | null;
 }
 
 /**
@@ -29,6 +30,55 @@ export function buildOpeningEntries(
   return [
     { accountId, amountCents: accountSide },
     { accountId: OPENING_BALANCES_ACCOUNT_ID, amountCents: -accountSide },
+  ];
+}
+
+/**
+ * Entries for spending (expense) or earning (income) with one account.
+ * The category belongs to the counter leg: it says what the money bought
+ * or where it came from, not which account it touched.
+ */
+export function buildCashflowEntries(
+  kind: 'expense' | 'income',
+  accountId: string,
+  amountCents: number,
+  categoryId: string | null,
+): EntryDraft[] {
+  if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
+    throw new Error('Amount must be a positive whole number of cents.');
+  }
+
+  const counterAccountId: string =
+    kind === 'expense' ? EXPENSES_ACCOUNT_ID : INCOME_ACCOUNT_ID;
+  const direction: number = kind === 'expense' ? -1 : 1;
+
+  return [
+    { accountId, amountCents: direction * amountCents },
+    {
+      accountId: counterAccountId,
+      amountCents: -direction * amountCents,
+      categoryId,
+    },
+  ];
+}
+
+/** Entries for moving money between two of the user's own accounts. */
+export function buildTransferEntries(
+  fromAccountId: string,
+  toAccountId: string,
+  amountCents: number,
+): EntryDraft[] {
+  if (!Number.isSafeInteger(amountCents) || amountCents <= 0) {
+    throw new Error('Amount must be a positive whole number of cents.');
+  }
+
+  if (fromAccountId === toAccountId) {
+    throw new Error('A transfer needs two different accounts.');
+  }
+
+  return [
+    { accountId: fromAccountId, amountCents: -amountCents },
+    { accountId: toAccountId, amountCents },
   ];
 }
 
