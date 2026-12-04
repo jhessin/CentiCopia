@@ -1193,6 +1193,8 @@ transactionForm.addEventListener('submit', (event: SubmitEvent): void => {
       editingTransactionId = null;
       await refreshAccounts();
       await refreshTransactions();
+      await refreshParties();
+      await refreshCategories();
     },
     editingTransactionId !== null
       ? 'Transaction updated successfully.'
