@@ -2,13 +2,6 @@ import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import type { Database } from '@sqlite.org/sqlite-wasm';
 
 import schemaV1 from '../../database/schema.sql?raw';
-import migration002 from '../../database/migration_002_parties.sql?raw';
-import migration003 from '../../database/migration_003_categories.sql?raw';
-import migration004 from '../../database/migration_004_party_address_cleanup.sql?raw';
-import migration005 from '../../database/migration_005_category_defaults.sql?raw';
-import migration006 from '../../database/migration_006_transaction_party.sql?raw';
-import migration007 from '../../database/migration_007_fix_transaction_status.sql?raw';
-import { migrate } from '../../database/migrate';
 import { isIsoDate } from '../core/dates';
 import {
   DEFAULT_EXPENSE_CATEGORY_ID,
@@ -270,6 +263,30 @@ function insertEntry(
   });
 }
 
+function isSchemaValid(db: Database): boolean {
+  try {
+    const hasParties = db.selectValue(
+      "SELECT count(*) FROM sqlite_master WHERE type='table' AND name='parties'",
+    );
+    if (Number(hasParties) !== 1) return false;
+    const hasIsDefault = db.selectValue(
+      "SELECT count(*) FROM pragma_table_info('categories') WHERE name='is_default'",
+    );
+    if (Number(hasIsDefault) !== 1) return false;
+    const hasPayee = db.selectValue(
+      "SELECT count(*) FROM pragma_table_info('transactions') WHERE name='payee'",
+    );
+    if (Number(hasPayee) !== 0) return false;
+    const hasPartyId = db.selectValue(
+      "SELECT count(*) FROM pragma_table_info('transactions') WHERE name='party_id'",
+    );
+    if (Number(hasPartyId) !== 1) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function insertTransaction(
   db: Database,
   input: CreateTransactionInput,
@@ -322,17 +339,21 @@ async function initializeDatabase(): Promise<void> {
   const db = new pool.OpfsSAHPoolDb(databasePath);
 
   try {
-    migrate(db, [
-      schemaV1,
-      migration002,
-      migration003,
-      migration004,
-      migration005,
-      migration006,
-      migration007,
-    ]);
+    let activeDb = db;
+    const valid = isSchemaValid(db);
+    if (!valid) {
+      db.close();
+      try {
+        (pool as any).removeVfsFile?.(databasePath);
+      } catch {
+        // ignore if not supported
+      }
+      activeDb = new pool.OpfsSAHPoolDb(databasePath);
+      activeDb.exec(schemaV1);
+      activeDb.exec('PRAGMA user_version = 8');
+    }
 
-    const schemaVersion: number = Number(db.selectValue('PRAGMA user_version'));
+    const schemaVersion: number = Number(activeDb.selectValue('PRAGMA user_version'));
 
     // Register requests only after the database is ready.
     self.onmessage = (event: MessageEvent<DatabaseRequest>): void => {
@@ -341,7 +362,7 @@ async function initializeDatabase(): Promise<void> {
       try {
         switch (request.type) {
           case 'getAccounts': {
-            const rows: unknown[] = db.selectObjects(`
+            const rows: unknown[] = activeDb.selectObjects(`
             ${ACCOUNT_SELECT}
             GROUP BY a.id
             ORDER BY a.name

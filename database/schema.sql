@@ -9,6 +9,20 @@ CREATE TABLE IF NOT EXISTS accounts (
  is_archived INTEGER NOT NULL DEFAULT 0 CHECK(is_archived IN (0,1)),
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS parties (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  phone TEXT,
+  email TEXT,
+  address_line1 TEXT,
+  address_line2 TEXT,
+  city TEXT,
+  state TEXT,
+  zip TEXT,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS parties_name_key
+  ON parties(lower(trim(name)));
 CREATE TABLE IF NOT EXISTS transactions (
  id TEXT PRIMARY KEY,
  occurred_on TEXT NOT NULL,
@@ -24,8 +38,14 @@ CREATE TABLE IF NOT EXISTS categories (
  name TEXT NOT NULL,
  kind TEXT NOT NULL CHECK(kind IN ('income','expense')),
  parent_id TEXT REFERENCES categories(id) ON DELETE RESTRICT,
- is_archived INTEGER NOT NULL DEFAULT 0 CHECK(is_archived IN (0,1))
+ is_archived INTEGER NOT NULL DEFAULT 0 CHECK(is_archived IN (0,1)),
+ is_default INTEGER NOT NULL DEFAULT 0 CHECK(is_default IN (0,1))
 );
+CREATE UNIQUE INDEX IF NOT EXISTS one_default_category_per_kind
+  ON categories(kind) WHERE is_default = 1;
+INSERT OR IGNORE INTO categories (id, name, kind, is_default) VALUES
+  ('00000000-0000-4000-8000-000000000201', 'Uncategorized', 'expense', 1),
+  ('00000000-0000-4000-8000-000000000202', 'Uncategorized', 'income', 1);
 CREATE TABLE IF NOT EXISTS budgets (
  id TEXT PRIMARY KEY,
  name TEXT NOT NULL,
