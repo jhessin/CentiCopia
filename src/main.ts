@@ -17,6 +17,32 @@ import type {
 
 const database = new DatabaseClient();
 
+function getThemeCookie(): 'dark' | 'light' | null {
+  const match = document.cookie.match(/(?:^|; )theme=(dark|light)/);
+  return match ? (match[1] as 'dark' | 'light') : null;
+}
+function setThemeCookie(theme: 'dark' | 'light'): void {
+  document.cookie = `theme=${theme}; path=/; max-age=31536000; samesite=lax`;
+}
+function applyTheme(theme: 'dark' | 'light'): void {
+  document.documentElement.dataset.theme = theme;
+  const btn = document.getElementById(
+    'theme-toggle',
+  ) as HTMLButtonElement | null;
+  if (btn) {
+    btn.setAttribute('aria-checked', theme === 'dark' ? 'true' : 'false');
+    btn.setAttribute(
+      'aria-label',
+      theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode',
+    );
+  }
+}
+function initTheme(): void {
+  const saved = getThemeCookie();
+  applyTheme(saved === 'dark' ? 'dark' : 'light');
+}
+initTheme();
+
 const accountTypes: ReadonlySet<string> = new Set<AccountSubtype>([
   'checking',
   'savings',
@@ -153,6 +179,7 @@ const cancelPartyEditButton =
   getElement<HTMLButtonElement>('#cancel-party-edit');
 const menuToggle = getElement<HTMLButtonElement>('#menu-toggle');
 const viewMenu = getElement<HTMLElement>('#view-menu');
+const themeToggle = getElement<HTMLButtonElement>('#theme-toggle');
 const navAccountGroups = getElement<HTMLElement>('#nav-account-groups');
 const categoryForm = getElement<HTMLFormElement>('#category-form');
 const categoryNameInput = getElement<HTMLInputElement>('#category-name');
@@ -187,6 +214,14 @@ menuToggle.addEventListener('click', (): void => {
   const open: boolean = menuToggle.getAttribute('aria-expanded') === 'true';
   menuToggle.setAttribute('aria-expanded', String(!open));
   viewMenu.classList.toggle('is-open', !open);
+});
+
+themeToggle.addEventListener('click', (): void => {
+  const current =
+    document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+  const next = current === 'dark' ? 'light' : 'dark';
+  applyTheme(next);
+  setThemeCookie(next);
 });
 
 const viewTabs = document.querySelectorAll<HTMLButtonElement>('.view-tab');

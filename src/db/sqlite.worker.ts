@@ -353,7 +353,9 @@ async function initializeDatabase(): Promise<void> {
       activeDb.exec('PRAGMA user_version = 8');
     }
 
-    const schemaVersion: number = Number(activeDb.selectValue('PRAGMA user_version'));
+    const schemaVersion: number = Number(
+      activeDb.selectValue('PRAGMA user_version'),
+    );
 
     // Register requests only after the database is ready.
     self.onmessage = (event: MessageEvent<DatabaseRequest>): void => {
