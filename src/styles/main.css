@@ -265,9 +265,13 @@ select {
 }
 
 .panel-description {
-  margin: -1rem 0 1.25rem;
+  margin: 0 0 1.25rem;
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+.import-heading {
+  margin: 0.75rem 0 0.35rem;
 }
 
 /* Account form */

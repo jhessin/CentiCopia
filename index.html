@@ -16,6 +16,7 @@
           <p>Your finances. Your data. Your control.</p>
         </div>
         <div class="header-actions">
+          <span class="storage-badge">Local Database</span>
           <button
             id="theme-toggle"
             type="button"
@@ -38,7 +39,6 @@
             </span>
             <span class="theme-switch-knob" aria-hidden="true"></span>
           </button>
-          <span class="storage-badge">Local Database</span>
         </div>
       </header>
 
@@ -66,7 +66,7 @@
           Manage Categories
         </button>
         <button type="button" class="nav-placeholder" disabled>Settings</button>
-        <button type="button" class="nav-placeholder" disabled>
+        <button type="button" class="view-tab" data-view="import">
           Import/Export
         </button>
       </nav>
@@ -350,6 +350,60 @@
             class="account-list"
             aria-labelledby="income-categories-title"
           ></ul>
+        </section>
+      </div>
+
+      <div id="view-import" class="dashboard" hidden>
+        <section class="panel" aria-labelledby="import-title">
+          <h2 id="import-title">Import / Export</h2>
+          <p class="panel-description">
+            Back up your data or restore from a file.
+          </p>
+          <div
+            style="
+              display: flex;
+              gap: 0.75rem;
+              flex-wrap: wrap;
+              align-items: center;
+            "
+          >
+            <button id="export-button" type="button" class="secondary-button">
+              Export data
+            </button>
+          </div>
+          <p id="export-status" class="panel-description"></p>
+          <hr class="nav-divider" />
+          <h3 class="import-heading">Import from backup</h3>
+          <p class="panel-description">
+            Choose a CentiCopia export (.json). You’ll review a preview before
+            anything changes.
+          </p>
+          <div
+            style="
+              display: flex;
+              gap: 0.75rem;
+              flex-wrap: wrap;
+              align-items: center;
+            "
+          >
+            <input
+              id="import-file"
+              type="file"
+              accept=".json,application/json"
+            />
+            <button id="import-button" type="button" class="secondary-button">
+              Preview import
+            </button>
+            <button
+              id="confirm-import-button"
+              type="button"
+              class="secondary-button"
+              disabled
+            >
+              Confirm import
+            </button>
+          </div>
+          <p id="import-status" class="panel-description"></p>
         </section>
       </div>
 

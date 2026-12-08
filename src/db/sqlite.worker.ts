@@ -336,10 +336,9 @@ async function initializeDatabase(): Promise<void> {
 
   const databasePath: string = '/centicopia.sqlite3';
 
-  const db = new pool.OpfsSAHPoolDb(databasePath);
+  let db = new pool.OpfsSAHPoolDb(databasePath);
 
   try {
-    let activeDb = db;
     const valid = isSchemaValid(db);
     if (!valid) {
       db.close();
@@ -348,14 +347,12 @@ async function initializeDatabase(): Promise<void> {
       } catch {
         // ignore if not supported
       }
-      activeDb = new pool.OpfsSAHPoolDb(databasePath);
-      activeDb.exec(schemaV1);
-      activeDb.exec('PRAGMA user_version = 8');
+      db = new pool.OpfsSAHPoolDb(databasePath);
+      db.exec(schemaV1);
+      db.exec('PRAGMA user_version = 8');
     }
 
-    const schemaVersion: number = Number(
-      activeDb.selectValue('PRAGMA user_version'),
-    );
+    const schemaVersion: number = Number(db.selectValue('PRAGMA user_version'));
 
     // Register requests only after the database is ready.
     self.onmessage = (event: MessageEvent<DatabaseRequest>): void => {
@@ -364,7 +361,7 @@ async function initializeDatabase(): Promise<void> {
       try {
         switch (request.type) {
           case 'getAccounts': {
-            const rows: unknown[] = activeDb.selectObjects(`
+            const rows: unknown[] = db.selectObjects(`
             ${ACCOUNT_SELECT}
             GROUP BY a.id
             ORDER BY a.name
@@ -434,18 +431,197 @@ async function initializeDatabase(): Promise<void> {
             break;
           }
 
+          case 'getExportData': {
+            const accountRows: unknown[] = db.selectObjects(
+              `${ACCOUNT_SELECT} GROUP BY a.id ORDER BY a.name`,
+            );
+            const accounts: Account[] = accountRows.map(
+              (row: unknown): Account => {
+                if (!isAccountRow(row))
+                  throw new Error('Unexpected account row shape.');
+                return mapAccount(row);
+              },
+            );
+
+            const partyRows: unknown[] = db.selectObjects(`
+              SELECT id, name, phone, email, address_line1, address_line2, city, state, zip, created_at
+              FROM parties
+              ORDER BY name
+            `);
+            const parties: Party[] = partyRows.map((row: unknown): Party => {
+              if (!isPartyRow(row))
+                throw new Error('Unexpected party row shape.');
+              return mapParty(row);
+            });
+
+            const categoryRows: unknown[] = db.selectObjects(`
+              SELECT id, name, kind, is_default
+              FROM categories
+              WHERE is_archived = 0
+              ORDER BY kind, name
+            `);
+            const categories: Category[] = categoryRows.map(
+              (row: unknown): Category => {
+                if (!isCategoryRow(row))
+                  throw new Error('Unexpected category row shape.');
+                return mapCategory(row);
+              },
+            );
+
+            const txRows = db.selectObjects(
+              `SELECT id, occurred_on, status, memo, party_id FROM transactions ORDER BY occurred_on, created_at`,
+            );
+            const transactions = (txRows as Array<Record<string, unknown>>).map(
+              (t) => {
+                const txId = String(t.id);
+                const entryRows = db.selectObjects(
+                  `SELECT account_id, amount_cents, category_id, budget_id FROM entries WHERE transaction_id = ? ORDER BY id`,
+                  [txId],
+                ) as Array<Record<string, unknown>>;
+                return {
+                  id: txId,
+                  occurredOn: String(t.occurred_on),
+                  status: t.status as 'planned' | 'pending' | 'posted',
+                  memo: (t.memo as string | null) ?? null,
+                  partyId: (t.party_id as string | null) ?? null,
+                  entries: entryRows.map((e) => ({
+                    accountId: String(e.account_id),
+                    amountCents: Number(e.amount_cents),
+                    categoryId: (e.category_id as string | null) ?? null,
+                    budgetId: String(e.budget_id),
+                  })),
+                };
+              },
+            );
+
+            self.postMessage({
+              id: request.id,
+              type: 'exportData',
+              data: {
+                formatVersion: 1,
+                accounts,
+                parties,
+                categories,
+                transactions,
+              },
+            } satisfies DatabaseResponse);
+            break;
+          }
+
           case 'getTransactions': {
             const rows: unknown[] = db.selectObjects(
               `${TRANSACTION_SELECT} ORDER BY t.occurred_on DESC, t.created_at DESC`,
               [OPENING_BALANCES_ACCOUNT_ID],
             );
-
             const transactionRows: TransactionRow[] = toTransactionRows(rows);
-
             self.postMessage({
               id: request.id,
               type: 'transactions',
               transactions: mapTransactions(transactionRows),
+            } satisfies DatabaseResponse);
+            break;
+          }
+
+          case 'applyImport': {
+            const importData = request.data;
+            if (importData.formatVersion !== 1) {
+              throw new Error('This backup file version is not supported.');
+            }
+            const d = importData;
+            if (
+              !Array.isArray(d.parties) ||
+              !Array.isArray(d.accounts) ||
+              !Array.isArray(d.categories) ||
+              !Array.isArray(d.transactions)
+            ) {
+              throw new Error(
+                'This file does not look like a CentiCopia export.',
+              );
+            }
+            db.transaction(() => {
+              db.exec('DELETE FROM entries');
+              db.exec('DELETE FROM transactions');
+              db.exec('DELETE FROM budget_allocations');
+              db.exec('DELETE FROM goals');
+              db.exec('DELETE FROM parties');
+              db.exec(
+                "DELETE FROM categories WHERE id NOT IN ('00000000-0000-4000-8000-000000000201','00000000-0000-4000-8000-000000000202')",
+              );
+              db.exec(
+                "DELETE FROM accounts WHERE id NOT IN ('00000000-0000-4000-8000-000000000101','00000000-0000-4000-8000-000000000102','00000000-0000-4000-8000-000000000103')",
+              );
+              for (const p of d.parties) {
+                db.exec({
+                  sql: `INSERT INTO parties (id, name, phone, email, address_line1, address_line2, city, state, zip, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                  bind: [
+                    p.id,
+                    p.name,
+                    p.phone,
+                    p.email,
+                    p.addressLine1,
+                    p.addressLine2,
+                    p.city,
+                    p.state,
+                    p.zip,
+                    p.createdAt,
+                  ],
+                });
+              }
+              for (const a of d.accounts) {
+                if (
+                  a.id === '00000000-0000-4000-8000-000000000101' ||
+                  a.id === '00000000-0000-4000-8000-000000000102' ||
+                  a.id === '00000000-0000-4000-8000-000000000103'
+                )
+                  continue;
+                db.exec({
+                  sql: `INSERT INTO accounts (id, name, type, subtype, opening_date, is_hidden, is_archived, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                  bind: [
+                    a.id,
+                    a.name,
+                    a.type,
+                    a.subtype,
+                    a.openingDate,
+                    a.isHidden ? 1 : 0,
+                    a.isArchived ? 1 : 0,
+                    a.createdAt,
+                  ],
+                });
+              }
+              for (const c of d.categories) {
+                if (
+                  c.id === '00000000-0000-4000-8000-000000000201' ||
+                  c.id === '00000000-0000-4000-8000-000000000202'
+                )
+                  continue;
+                db.exec({
+                  sql: `INSERT INTO categories (id, name, kind, is_default) VALUES (?, ?, ?, ?)`,
+                  bind: [c.id, c.name, c.kind, c.isDefault ? 1 : 0],
+                });
+              }
+              for (const t of d.transactions) {
+                db.exec({
+                  sql: `INSERT INTO transactions (id, occurred_on, status, memo, party_id) VALUES (?, ?, ?, ?, ?)`,
+                  bind: [t.id, t.occurredOn, t.status, t.memo, t.partyId],
+                });
+                for (const e of t.entries) {
+                  db.exec({
+                    sql: `INSERT INTO entries (id, transaction_id, account_id, amount_cents, budget_id, category_id) VALUES (?, ?, ?, ?, ?, ?)`,
+                    bind: [
+                      crypto.randomUUID(),
+                      t.id,
+                      e.accountId,
+                      e.amountCents,
+                      e.budgetId,
+                      e.categoryId,
+                    ],
+                  });
+                }
+              }
+            });
+            self.postMessage({
+              id: request.id,
+              type: 'importApplied',
             } satisfies DatabaseResponse);
             break;
           }

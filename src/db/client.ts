@@ -17,6 +17,7 @@ import type {
   CreateTransactionInput,
   UpdateTransactionInput,
   TransactionSummary,
+  ExportData,
 } from './types';
 
 type Result = Extract<DatabaseResponse, { id: number }>;
@@ -262,6 +263,23 @@ export class DatabaseClient {
     }
 
     return response.transactions;
+  }
+
+  public async getExportData(): Promise<ExportData> {
+    const response = await this.send({ type: 'getExportData' });
+
+    if (response.type !== 'exportData') {
+      throw new Error('Unexpected database response.');
+    }
+
+    return response.data;
+  }
+
+  public async applyImport(data: ExportData): Promise<void> {
+    const response = await this.send({ type: 'applyImport', data });
+    if (response.type !== 'importApplied') {
+      throw new Error('Unexpected database response.');
+    }
   }
 
   public async createTransaction(

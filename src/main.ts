@@ -180,6 +180,15 @@ const cancelPartyEditButton =
 const menuToggle = getElement<HTMLButtonElement>('#menu-toggle');
 const viewMenu = getElement<HTMLElement>('#view-menu');
 const themeToggle = getElement<HTMLButtonElement>('#theme-toggle');
+const exportButton = getElement<HTMLButtonElement>('#export-button');
+const exportStatus = getElement<HTMLElement>('#export-status');
+const importFileInput = getElement<HTMLInputElement>('#import-file');
+const importButton = getElement<HTMLButtonElement>('#import-button');
+const confirmImportButton = getElement<HTMLButtonElement>(
+  '#confirm-import-button',
+);
+const importStatus = getElement<HTMLElement>('#import-status');
+let pendingImport: Record<string, unknown> | null = null;
 const navAccountGroups = getElement<HTMLElement>('#nav-account-groups');
 const categoryForm = getElement<HTMLFormElement>('#category-form');
 const categoryNameInput = getElement<HTMLInputElement>('#category-name');
@@ -224,9 +233,163 @@ themeToggle.addEventListener('click', (): void => {
   setThemeCookie(next);
 });
 
+importFileInput.addEventListener('change', (): void => {
+  pendingImport = null;
+  confirmImportButton.disabled = true;
+  importStatus.textContent = '';
+});
+
+importButton.addEventListener('click', async (): Promise<void> => {
+  if (busy) return;
+  const file = importFileInput.files?.[0];
+  if (!file) {
+    importStatus.textContent = 'Choose a .json export file first.';
+    setStatus('Choose a .json export file first.', 'error');
+    pendingImport = null;
+    confirmImportButton.disabled = true;
+    return;
+  }
+  setBusy(true);
+  importStatus.textContent = 'Reading file...';
+  setStatus('Reading file...', 'neutral');
+  try {
+    const text = await file.text();
+    const parsed = JSON.parse(text) as Record<string, unknown>;
+    const fv = parsed.formatVersion;
+    if (typeof fv !== 'number') {
+      throw new Error('This file is missing a valid version number.');
+    }
+    if (fv > 1) {
+      throw new Error(
+        'This backup was made by a newer version of CentiCopia. Update the app to import it.',
+      );
+    }
+    const data = parsed.data as
+      | {
+          accounts?: unknown[];
+          parties?: unknown[];
+          categories?: unknown[];
+          transactions?: unknown[];
+        }
+      | undefined;
+    if (!data || typeof data !== 'object') {
+      throw new Error('This file does not look like a CentiCopia export.');
+    }
+    const counts =
+      `Preview (not applied yet): ${data.accounts?.length ?? 0} accounts, ` +
+      `${data.parties?.length ?? 0} parties, ${data.categories?.length ?? 0} categories, ` +
+      `${data.transactions?.length ?? 0} transactions.`;
+    pendingImport = parsed;
+    confirmImportButton.disabled = false;
+    importStatus.textContent = counts;
+    setStatus('Preview ready. Nothing saved yet.', 'success');
+  } catch (error) {
+    pendingImport = null;
+    confirmImportButton.disabled = true;
+    const message =
+      error instanceof Error ? error.message : 'Could not read that file.';
+    importStatus.textContent = message;
+    setStatus(message, 'error');
+  } finally {
+    setBusy(false);
+  }
+});
+
+confirmImportButton.addEventListener('click', async (): Promise<void> => {
+  if (busy || pendingImport === null) return;
+  const ok = window.confirm(
+    'Replace your current data with this backup? This cannot be undone.',
+  );
+  if (!ok) return;
+  setBusy(true);
+  importStatus.textContent = 'Importing...';
+  setStatus('Importing...', 'neutral');
+  try {
+    const payload = pendingImport as {
+      formatVersion: number;
+      data?: {
+        accounts?: unknown[];
+        parties?: unknown[];
+        categories?: unknown[];
+        transactions?: unknown[];
+      };
+    };
+    const dataObj = payload.data;
+    if (!dataObj || typeof dataObj !== 'object') {
+      throw new Error('This file does not look like a CentiCopia export.');
+    }
+    const exportData = {
+      formatVersion: payload.formatVersion,
+      accounts: Array.isArray(dataObj.accounts) ? dataObj.accounts : [],
+      parties: Array.isArray(dataObj.parties) ? dataObj.parties : [],
+      categories: Array.isArray(dataObj.categories) ? dataObj.categories : [],
+      transactions: Array.isArray(dataObj.transactions)
+        ? dataObj.transactions
+        : [],
+    };
+    await database.applyImport(exportData as never);
+    pendingImport = null;
+    confirmImportButton.disabled = true;
+    importFileInput.value = '';
+    importStatus.textContent = 'Import complete. Your data was replaced.';
+    setStatus('Import complete.', 'success');
+    await refreshParties();
+    await refreshCategories();
+    await refreshAccounts();
+    await refreshTransactions();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Import failed.';
+    importStatus.textContent = message;
+    setStatus(message, 'error');
+  } finally {
+    setBusy(false);
+  }
+});
+
+exportButton.addEventListener('click', async (): Promise<void> => {
+  if (busy) return;
+  setBusy(true);
+  exportStatus.textContent = 'Preparing export...';
+  setStatus('Preparing export...', 'neutral');
+  try {
+    const data = await database.getExportData();
+    const payload = {
+      formatVersion: data.formatVersion,
+      exportedAt: new Date().toISOString(),
+      app: { name: 'CentiCopia', exportSource: 'web' as const },
+      data: {
+        accounts: data.accounts,
+        parties: data.parties,
+        categories: data.categories,
+        transactions: data.transactions,
+      },
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const date = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `centicopia-export-${date}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    exportStatus.textContent = 'Export downloaded.';
+    setStatus('Export downloaded.', 'success');
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Export failed.';
+    exportStatus.textContent = message;
+    setStatus(message, 'error');
+  } finally {
+    setBusy(false);
+  }
+});
+
 const viewTabs = document.querySelectorAll<HTMLButtonElement>('.view-tab');
 const views = document.querySelectorAll<HTMLElement>(
-  '#view-accounts, #view-parties, #view-categories',
+  '#view-accounts, #view-parties, #view-categories, #view-import',
 );
 
 function showView(name: string): void {
@@ -291,6 +454,10 @@ function setBusy(value: boolean): void {
   showArchived.disabled = value;
   showHidden.disabled = value;
   resetButton.disabled = value;
+  exportButton.disabled = value;
+  importButton.disabled = value;
+  confirmImportButton.disabled = value || pendingImport === null;
+  importFileInput.disabled = value;
   addTransactionButton.disabled = value;
   newTransactionButton.disabled = value || selectedAccountId === null;
 

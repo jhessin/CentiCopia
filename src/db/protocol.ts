@@ -11,6 +11,7 @@ import type {
   CreateTransactionInput,
   UpdateTransactionInput,
   TransactionSummary,
+  ExportData,
 } from './types';
 
 export type DatabaseCommand =
@@ -49,7 +50,9 @@ export type DatabaseCommand =
   | { type: 'setDefaultCategory'; categoryId: string }
   | { type: 'getTransactions' }
   | { type: 'createTransaction'; input: CreateTransactionInput }
-  | { type: 'updateTransaction'; input: UpdateTransactionInput };
+  | { type: 'updateTransaction'; input: UpdateTransactionInput }
+  | { type: 'getExportData' }
+  | { type: 'applyImport'; data: ExportData };
 
 export type DatabaseRequest = DatabaseCommand & { id: number };
 
@@ -143,4 +146,13 @@ export type DatabaseResponse =
       type: 'transactionUpdated';
       id: number;
       transaction: TransactionSummary;
+    }
+  | {
+      type: 'exportData';
+      id: number;
+      data: ExportData;
+    }
+  | {
+      type: 'importApplied';
+      id: number;
     };

@@ -131,3 +131,25 @@ export interface TransactionSummary {
   categoryName: string | null;
   memo: string | null;
 }
+
+export interface ExportEntry {
+  accountId: string;
+  amountCents: number;
+  categoryId: string | null;
+  budgetId: string;
+}
+export interface ExportTransaction {
+  id: string;
+  occurredOn: string;
+  status: TransactionStatus;
+  memo: string | null;
+  partyId: string | null;
+  entries: ExportEntry[];
+}
+export interface ExportData {
+  formatVersion: number;
+  accounts: Account[];
+  parties: Party[];
+  categories: Category[];
+  transactions: ExportTransaction[];
+}
