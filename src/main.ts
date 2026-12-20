@@ -188,7 +188,21 @@ const confirmImportButton = getElement<HTMLButtonElement>(
   '#confirm-import-button',
 );
 const importStatus = getElement<HTMLElement>('#import-status');
+const csvImportFileInput = getElement<HTMLInputElement>('#csv-import-file');
+const csvPreviewButton = getElement<HTMLButtonElement>('#csv-preview-button');
+const csvImportMode = getElement<HTMLSelectElement>('#csv-import-mode');
+const csvImportStatus = getElement<HTMLElement>('#csv-import-status');
+const csvColumnPreview = getElement<HTMLElement>('#csv-column-preview');
+const csvMappingArea = getElement<HTMLElement>('#csv-mapping-area');
+const csvApplyPreviewButton = getElement<HTMLButtonElement>(
+  '#csv-apply-preview-button',
+);
+const csvRowsPreview = getElement<HTMLElement>('#csv-rows-preview');
+const csvAccountRenames = getElement<HTMLElement>('#csv-account-renames');
+const csvTargetAccount = getElement<HTMLElement>('#csv-target-account');
 let pendingImport: Record<string, unknown> | null = null;
+let csvHeaders: string[] = [];
+let csvDataLines: string[] = [];
 const navAccountGroups = getElement<HTMLElement>('#nav-account-groups');
 const categoryForm = getElement<HTMLFormElement>('#category-form');
 const categoryNameInput = getElement<HTMLInputElement>('#category-name');
@@ -237,6 +251,259 @@ importFileInput.addEventListener('change', (): void => {
   pendingImport = null;
   confirmImportButton.disabled = true;
   importStatus.textContent = '';
+});
+
+function renderAccountRenameInputs(): void {
+  csvAccountRenames.replaceChildren();
+  const selects = Array.from(
+    csvMappingArea.querySelectorAll<HTMLSelectElement>('select[data-col]'),
+  );
+  const accountIdx = selects.findIndex((s) => s.value === 'account');
+  if (accountIdx < 0 || csvDataLines.length === 0) return;
+  const values = new Set<string>();
+  for (const line of csvDataLines) {
+    const cols = line.split(',').map((c) => c.trim());
+    const v = cols[accountIdx]?.trim();
+    if (v) values.add(v);
+  }
+  if (values.size === 0) return;
+  const title = document.createElement('div');
+  title.textContent =
+    'Rename account values from CSV (leave blank to keep as-is):';
+  csvAccountRenames.append(title);
+  for (const v of Array.from(values).sort()) {
+    const row = document.createElement('div');
+    row.style.marginTop = '0.25rem';
+    const label = document.createElement('label');
+    label.textContent = `${v} → `;
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.value = v;
+    input.dataset.originalAccount = v;
+    input.placeholder = 'Account name';
+    label.append(input);
+    row.append(label);
+    csvAccountRenames.append(row);
+  }
+}
+
+csvImportFileInput.addEventListener('change', (): void => {
+  csvImportStatus.textContent = '';
+  csvColumnPreview.replaceChildren();
+  csvMappingArea.replaceChildren();
+  csvMappingArea.hidden = true;
+  csvRowsPreview.replaceChildren();
+  csvAccountRenames.replaceChildren();
+  csvTargetAccount.replaceChildren();
+  csvApplyPreviewButton.disabled = true;
+  csvHeaders = [];
+  csvDataLines = [];
+});
+
+csvPreviewButton.addEventListener('click', async (): Promise<void> => {
+  if (busy) return;
+  const file = csvImportFileInput.files?.[0];
+  if (!file) {
+    csvImportStatus.textContent = 'Choose a .csv file first.';
+    setStatus('Choose a .csv file first.', 'error');
+    return;
+  }
+  setBusy(true);
+  csvImportStatus.textContent = 'Reading CSV...';
+  setStatus('Reading CSV...', 'neutral');
+  try {
+    const text = await file.text();
+    const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+    if (lines.length === 0) throw new Error('CSV has no data.');
+    const headers = lines[0].split(',').map((h) => h.trim());
+    const samples = lines
+      .slice(1, 3)
+      .map((l) => l.split(',').map((c) => c.trim()));
+    csvHeaders = headers;
+    csvDataLines = lines.slice(1);
+    csvImportStatus.textContent = `Found ${headers.length} column(s), ${csvDataLines.length} data row(s).`;
+    csvColumnPreview.replaceChildren();
+    const hTitle = document.createElement('div');
+    hTitle.textContent = `Columns: ${headers.join(', ')}`;
+    csvColumnPreview.append(hTitle);
+    if (samples.length > 0) {
+      const sTitle = document.createElement('div');
+      sTitle.textContent = 'Sample rows:';
+      csvColumnPreview.append(sTitle);
+      samples.forEach((row, i) => {
+        const rowEl = document.createElement('div');
+        rowEl.textContent = `Row ${i + 1}: ${row.join(' | ')}`;
+        csvColumnPreview.append(rowEl);
+      });
+    }
+    csvMappingArea.replaceChildren();
+    csvAccountRenames.replaceChildren();
+    const mapTitle = document.createElement('div');
+    mapTitle.textContent = 'Map each column:';
+    csvMappingArea.append(mapTitle);
+    headers.forEach((h, idx) => {
+      const wrap = document.createElement('div');
+      wrap.style.marginTop = '0.35rem';
+      const label = document.createElement('label');
+      label.textContent = `${h || 'Column ' + (idx + 1)} → `;
+      const sel = document.createElement('select');
+      sel.dataset.col = String(idx);
+      for (const opt of [
+        'ignore',
+        'date',
+        'amount',
+        'debit',
+        'credit',
+        'party',
+        'category',
+        'account',
+        'memo',
+        'status',
+      ]) {
+        const o = document.createElement('option');
+        o.value = opt;
+        o.textContent = opt === 'account' ? 'Account name' : opt;
+        sel.append(o);
+      }
+      sel.addEventListener('change', renderAccountRenameInputs);
+      wrap.append(label, sel);
+      csvMappingArea.append(wrap);
+    });
+    renderAccountRenameInputs();
+    csvMappingArea.hidden = false;
+    csvApplyPreviewButton.disabled = false;
+    csvRowsPreview.replaceChildren();
+    setStatus('CSV preview ready. Choose mapping next.', 'success');
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : 'Could not read CSV.';
+    csvImportStatus.textContent = message;
+    setStatus(message, 'error');
+  } finally {
+    setBusy(false);
+  }
+});
+
+csvApplyPreviewButton.addEventListener('click', (): void => {
+  if (csvHeaders.length === 0 || csvDataLines.length === 0) {
+    csvRowsPreview.textContent = 'Preview CSV first.';
+    return;
+  }
+  const selects = Array.from(
+    csvMappingArea.querySelectorAll<HTMLSelectElement>('select[data-col]'),
+  );
+  const mapping = selects.map((s) => s.value);
+  const accountRenames = new Map<string, string>();
+  for (const input of Array.from(
+    csvAccountRenames.querySelectorAll<HTMLInputElement>(
+      'input[data-original-account]',
+    ),
+  )) {
+    const orig = input.dataset.originalAccount ?? '';
+    const renamed = input.value.trim();
+    if (orig) accountRenames.set(orig, renamed || orig);
+  }
+  const rows: string[][] = [];
+  for (let i = 0; i < Math.min(csvDataLines.length, 20); i++) {
+    const cols = csvDataLines[i].split(',').map((c) => c.trim());
+    let date = '';
+    let memoParts: string[] = [];
+    let amountText = '';
+    let debitText = '';
+    let creditText = '';
+    let accountText = '';
+    let partyText = '';
+    let categoryText = '';
+    let statusText = '';
+    for (let c = 0; c < mapping.length && c < cols.length; c++) {
+      const val = cols[c];
+      if (mapping[c] === 'date') date = val;
+      else if (mapping[c] === 'memo') memoParts.push(val);
+      else if (mapping[c] === 'amount') amountText = val;
+      else if (mapping[c] === 'debit') debitText = val;
+      else if (mapping[c] === 'credit') creditText = val;
+      else if (mapping[c] === 'account') accountText = val;
+      else if (mapping[c] === 'party') partyText = val;
+      else if (mapping[c] === 'category') categoryText = val;
+      else if (mapping[c] === 'status') statusText = val;
+    }
+    if (accountText && accountRenames.has(accountText)) {
+      accountText = accountRenames.get(accountText) ?? accountText;
+    }
+    let amount = amountText;
+    if (!amount && (debitText || creditText)) {
+      if (
+        debitText &&
+        debitText !== '' &&
+        debitText !== '0' &&
+        debitText !== '0.00'
+      )
+        amount = `-${debitText.replace(/[()]/g, '')}`;
+      else if (
+        creditText &&
+        creditText !== '' &&
+        creditText !== '0' &&
+        creditText !== '0.00'
+      )
+        amount = creditText.replace(/[()]/g, '');
+    }
+    const memo = memoParts.filter(Boolean).join(' | ');
+    rows.push([
+      date || '(no date)',
+      accountText || '(no account)',
+      partyText || '(no party)',
+      categoryText || '(no category)',
+      amount || '(no amount)',
+      statusText || 'posted',
+      memo || '(no memo)',
+    ]);
+  }
+  csvRowsPreview.replaceChildren();
+  const title = document.createElement('div');
+  title.textContent = `Parsed preview (first ${rows.length} row(s)):`;
+  csvRowsPreview.append(title);
+  const table = document.createElement('table');
+  table.style.width = '100%';
+  table.style.borderCollapse = 'collapse';
+  table.style.background = 'var(--panel)';
+  const thead = document.createElement('thead');
+  const headRow = document.createElement('tr');
+  for (const h of [
+    'Date',
+    'Account',
+    'Party',
+    'Category',
+    'Amount',
+    'Status',
+    'Memo',
+  ]) {
+    const th = document.createElement('th');
+    th.textContent = h;
+    th.style.textAlign = 'left';
+    th.style.borderBottom = '1px solid var(--border)';
+    th.style.padding = '0.25rem 0.5rem';
+    th.style.background = 'var(--panel)';
+    headRow.append(th);
+  }
+  thead.append(headRow);
+  table.append(thead);
+  const tbody = document.createElement('tbody');
+  for (const r of rows) {
+    const tr = document.createElement('tr');
+    tr.style.background = 'var(--panel)';
+    for (const cell of r) {
+      const td = document.createElement('td');
+      td.textContent = cell;
+      td.style.padding = '0.25rem 0.5rem';
+      td.style.borderBottom = '1px solid var(--border)';
+      td.style.background = 'var(--panel)';
+      tr.append(td);
+    }
+    tbody.append(tr);
+  }
+  table.append(tbody);
+  csvRowsPreview.append(table);
+  setStatus('CSV parsed preview ready (not saved).', 'success');
 });
 
 importButton.addEventListener('click', async (): Promise<void> => {
@@ -458,6 +725,9 @@ function setBusy(value: boolean): void {
   importButton.disabled = value;
   confirmImportButton.disabled = value || pendingImport === null;
   importFileInput.disabled = value;
+  csvImportFileInput.disabled = value;
+  csvPreviewButton.disabled = value;
+  csvImportMode.disabled = value;
   addTransactionButton.disabled = value;
   newTransactionButton.disabled = value || selectedAccountId === null;
 

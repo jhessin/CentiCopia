@@ -404,6 +404,69 @@
             </button>
           </div>
           <p id="import-status" class="panel-description"></p>
+          <hr class="nav-divider" />
+          <h3 class="import-heading">Import from CSV</h3>
+          <p class="panel-description">
+            Choose a CSV file (we’ll map columns next). When merging, Accounts,
+            Parties, and Categories are matched by name (IDs are ignored). If a
+            name already exists, you’ll be asked to merge into it or import with
+            a different name.
+          </p>
+          <div style="margin-top: 0.75rem">
+            <label
+              for="csv-import-mode"
+              class="panel-description"
+              style="display: block; margin-bottom: 0.25rem"
+              >Import mode</label
+            >
+            <select id="csv-import-mode">
+              <option value="replace" selected>
+                Replace (current behavior)
+              </option>
+              <option value="merge" disabled>Merge (coming soon)</option>
+            </select>
+          </div>
+          <div
+            style="
+              display: flex;
+              gap: 0.75rem;
+              flex-wrap: wrap;
+              align-items: center;
+            "
+          >
+            <input id="csv-import-file" type="file" accept=".csv,text/csv" />
+            <button
+              id="csv-preview-button"
+              type="button"
+              class="secondary-button"
+            >
+              Preview CSV
+            </button>
+          </div>
+          <p id="csv-import-status" class="panel-description"></p>
+          <div id="csv-column-preview" class="panel-description"></div>
+          <div id="csv-mapping-area" hidden></div>
+          <div id="csv-account-renames" class="panel-description"></div>
+          <div id="csv-target-account" class="panel-description"></div>
+          <div
+            style="
+              margin-top: 0.75rem;
+              display: flex;
+              gap: 0.75rem;
+              flex-wrap: wrap;
+              align-items: center;
+            "
+          >
+            <button
+              id="csv-apply-preview-button"
+              type="button"
+              class="secondary-button"
+              disabled
+            >
+              Apply CSV preview
+            </button>
+          </div>
+          <div id="csv-rows-preview" class="panel-description"></div>
         </section>
       </div>
 
