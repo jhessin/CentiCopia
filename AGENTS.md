@@ -60,7 +60,7 @@ why** — written for Jim reading it cold later:
   reasoning — especially workarounds, edge cases, and anything that
   looks strange but is deliberate.
 - Do NOT comment the obvious line by line (`// increment i`). Comment
-  the *purpose* of a block, not its mechanics.
+  the _purpose_ of a block, not its mechanics.
 - If a comment and the code disagree, that's a bug — fix whichever is
   wrong before you finish.
 

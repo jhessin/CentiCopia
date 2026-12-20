@@ -153,3 +153,11 @@ export interface ExportData {
   categories: Category[];
   transactions: ExportTransaction[];
 }
+
+export interface CsvImportResult {
+  imported: number;
+  skippedDuplicates: number;
+  accountsCreated: number;
+  partiesCreated: number;
+  categoriesCreated: number;
+}

@@ -12,7 +12,9 @@ import type {
   UpdateTransactionInput,
   TransactionSummary,
   ExportData,
+  CsvImportResult,
 } from './types';
+import type { CsvRow } from '../core/csv';
 
 export type DatabaseCommand =
   | { type: 'getAccounts' }
@@ -52,7 +54,12 @@ export type DatabaseCommand =
   | { type: 'createTransaction'; input: CreateTransactionInput }
   | { type: 'updateTransaction'; input: UpdateTransactionInput }
   | { type: 'getExportData' }
-  | { type: 'applyImport'; data: ExportData };
+  | { type: 'applyImport'; data: ExportData }
+  | {
+      type: 'importCsv';
+      mode: 'replace' | 'merge';
+      rows: CsvRow[];
+    };
 
 export type DatabaseRequest = DatabaseCommand & { id: number };
 
@@ -155,4 +162,9 @@ export type DatabaseResponse =
   | {
       type: 'importApplied';
       id: number;
+    }
+  | {
+      type: 'csvImportResult';
+      id: number;
+      result: CsvImportResult;
     };

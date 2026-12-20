@@ -42,6 +42,7 @@ import { mapParty, isPartyRow } from './party.mapper';
 import { mapCategory, isCategoryRow } from './category.mapper';
 import { mapTransactions, isTransactionRow } from './transaction.mapper';
 import type { TransactionRow } from './transaction.mapper';
+import { applyCsvImport } from './csvImport';
 
 const ACCOUNT_SELECT: string = `
   SELECT
@@ -675,6 +676,16 @@ async function initializeDatabase(): Promise<void> {
               id: request.id,
               type: 'transactionUpdated',
               transaction: updated,
+            } satisfies DatabaseResponse);
+            break;
+          }
+
+          case 'importCsv': {
+            const result = applyCsvImport(db, request.mode, request.rows);
+            self.postMessage({
+              id: request.id,
+              type: 'csvImportResult',
+              result,
             } satisfies DatabaseResponse);
             break;
           }

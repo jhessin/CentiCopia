@@ -80,6 +80,13 @@ Seeded from the planning board on 2026-11-24.
   promote a new default before removing "Uncategorized". Names use
   the shared matching rule, checked per kind, and Reset restores
   both defaults.
+- **CSV import** — the CSV screen now parses quoted files, maps columns,
+  previews rows, and imports them in Replace or Merge mode. Accounts,
+  parties, and categories are reused by exact name; possible duplicates
+  are skipped and reported. Parsing and in-memory SQLite tests are green.
+- **Transfer account mapping for CSV** — a "Transfer account" column can be
+  mapped in the CSV screen. Rows with both an account and a transfer account
+  are imported as ledger transfers, and the destination appears in the preview.
 
 ### Still ahead (in dependency order)
 

@@ -18,7 +18,9 @@ import type {
   UpdateTransactionInput,
   TransactionSummary,
   ExportData,
+  CsvImportResult,
 } from './types';
+import type { CsvRow } from '../core/csv';
 
 type Result = Extract<DatabaseResponse, { id: number }>;
 type Ready = Extract<DatabaseResponse, { type: 'ready' }>;
@@ -280,6 +282,24 @@ export class DatabaseClient {
     if (response.type !== 'importApplied') {
       throw new Error('Unexpected database response.');
     }
+  }
+
+  /** Import parsed CSV rows; the worker writes everything in one transaction. */
+  public async importCsv(
+    mode: 'replace' | 'merge',
+    rows: readonly CsvRow[],
+  ): Promise<CsvImportResult> {
+    const response = await this.send({
+      type: 'importCsv',
+      mode,
+      rows: [...rows],
+    });
+
+    if (response.type !== 'csvImportResult') {
+      throw new Error('Unexpected database response.');
+    }
+
+    return response.result;
   }
 
   public async createTransaction(
