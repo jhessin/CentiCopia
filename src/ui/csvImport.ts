@@ -6,6 +6,7 @@
 
 import { mapCsvRow, parseCsv, type CsvRow } from '../core/csv';
 import type { DatabaseClient } from '../db/client';
+import { getCsvElements } from './csvDom';
 import {
   csvImportFinalMessage,
   csvImportResultMessage,
@@ -32,26 +33,21 @@ export interface CsvImportOptions {
 export interface CsvImportController {
   setBusy(value: boolean): void;
 }
-function getElement<T extends Element>(selector: string): T {
-  const element: T | null = document.querySelector<T>(selector);
-  if (element === null) throw new Error(`Missing UI element: ${selector}`);
-  return element;
-}
 
 /** Wire the CSV section once and return a small busy-state controller. */
 export function setupCsvImport(options: CsvImportOptions): CsvImportController {
-  const fileInput = getElement<HTMLInputElement>('#csv-import-file');
-  const previewButton = getElement<HTMLButtonElement>('#csv-preview-button');
-  const modeSelect = getElement<HTMLSelectElement>('#csv-import-mode');
-  const statusText = getElement<HTMLElement>('#csv-import-status');
-  const columnPreview = getElement<HTMLElement>('#csv-column-preview');
-  const mappingArea = getElement<HTMLElement>('#csv-mapping-area');
-  const renameArea = getElement<HTMLElement>('#csv-account-renames');
-  const applyButton = getElement<HTMLButtonElement>(
-    '#csv-apply-preview-button',
-  );
-  const commitButton = getElement<HTMLButtonElement>('#csv-commit-button');
-  const rowsPreview = getElement<HTMLElement>('#csv-rows-preview');
+  const {
+    fileInput,
+    previewButton,
+    modeSelect,
+    statusText,
+    columnPreview,
+    mappingArea,
+    renameArea,
+    applyButton,
+    commitButton,
+    rowsPreview,
+  } = getCsvElements();
 
   let headers: string[] = [];
   let dataRows: string[][] = [];
