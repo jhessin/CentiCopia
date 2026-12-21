@@ -4,6 +4,7 @@
  * account-type list and the selectAccount view handle.
  */
 
+import { html, nothing, render } from 'lit-html';
 import type { Account } from '../db/types';
 import { accountTypes, isAdmin } from './accounts';
 import * as dom from './dom';
@@ -38,7 +39,7 @@ function navAccountsFor(subtype: string): Account[] {
 
 /**
  * Wire sidebar rendering. Input: shared UI dependencies.
- * Output: render handle (no event listeners; clicks are template callbacks).
+ * Output: render handle; clicks are handled by template callbacks.
  */
 export function setupAccountNav(deps: ViewDeps): AccountNavView {
   /**
@@ -46,32 +47,29 @@ export function setupAccountNav(deps: ViewDeps): AccountNavView {
    * Inputs: current accounts and selection. Output: DOM.
    */
   function renderNavAccountGroups(): void {
-    dom.navAccountGroups.replaceChildren();
+    render(
+      html`${Array.from(accountTypes, (subtype: string) => {
+        const matches: Account[] = navAccountsFor(subtype);
+        if (matches.length === 0) return nothing;
 
-    for (const subtype of accountTypes) {
-      const matches: Account[] = navAccountsFor(subtype);
-      if (matches.length === 0) continue;
-      const group = document.createElement('details');
-      group.className = 'nav-group';
-      const summary = document.createElement('summary');
-      summary.textContent = subtypeLabel(subtype);
-      group.append(summary);
-      for (const account of matches) {
-        const row = document.createElement('button');
-        row.type = 'button';
-        row.className = 'nav-account';
-        row.classList.toggle(
-          'is-active',
-          account.id === state.selectedAccountId,
-        );
-        row.textContent = account.name;
-        row.addEventListener('click', (): void =>
-          deps.views.selectAccount(account.id),
-        );
-        group.append(row);
-      }
-      dom.navAccountGroups.append(group);
-    }
+        return html`<details class="nav-group">
+          <summary>${subtypeLabel(subtype)}</summary>
+          ${matches.map(
+            (account: Account) =>
+              html`<button
+                type="button"
+                class="nav-account${
+                  account.id === state.selectedAccountId ? ' is-active' : ''
+                }"
+                @click=${(): void => deps.views.selectAccount(account.id)}
+              >
+                ${account.name}
+              </button>`,
+          )}
+        </details>`;
+      })}`,
+      dom.navAccountGroups,
+    );
   }
 
   return { renderNavAccountGroups };

@@ -4,11 +4,12 @@
  * DOM. Depends on ledger/money helpers, shared state, and small UI helpers.
  */
 
+import { html, render, type TemplateResult } from 'lit-html';
 import { netWorth } from '../core/ledger';
 import { formatCents } from '../core/money';
 import type { Account, AccountSubtype } from '../db/types';
 import * as dom from './dom';
-import { formatAccountType, makeActionButton } from './helpers';
+import { formatAccountType } from './helpers';
 import { state } from './state';
 import type { ViewDeps, ViewHandles } from './types';
 
@@ -51,6 +52,70 @@ export function isAccountSubtype(value: string): value is AccountSubtype {
  */
 export function setupAccounts(deps: ViewDeps): AccountsView {
   /**
+   * Build one account card with rename/hide/archive callbacks.
+   * Input: account. Output: lit-html row template.
+   */
+  function accountItem(account: Account): TemplateResult {
+    const inactive: boolean =
+      account.isHidden || account.isArchived || isAdmin(account);
+    const cleared = formatCents(account.clearedBalanceCents);
+    const projected = formatCents(account.projectedBalanceCents);
+    const balanceText =
+      account.type === 'liability'
+        ? `${cleared} cleared · ${projected} projected owed`
+        : `${cleared} cleared · ${projected} projected`;
+
+    return html`<li class="account-item${inactive ? ' is-inactive' : ''}">
+      <div class="account-details">
+        <strong>${account.name}</strong>
+        <span>${formatAccountType(account.subtype)}</span>
+        <small title="Account ID">${account.id}</small>
+      </div>
+      <span class="account-balance">${balanceText}</span>
+      <span class="account-badge">${account.type}</span>
+      <div class="account-actions">
+        ${
+          isAdmin(account)
+            ? 'Admin accounts cannot be modified.'
+            : html`<button
+                  type="button"
+                  class="secondary-button"
+                  @click=${(): void => deps.views.renameAccount(account)}
+                >
+                  Rename
+                </button>
+                <button
+                  type="button"
+                  class="secondary-button"
+                  @click=${(): void =>
+                    deps.views.changeAccount(
+                      { id: account.id, isHidden: !account.isHidden },
+                      account.isHidden
+                        ? 'Account unhidden.'
+                        : 'Account hidden.',
+                    )}
+                >
+                  ${account.isHidden ? 'Unhide' : 'Hide'}
+                </button>
+                <button
+                  type="button"
+                  class="secondary-button"
+                  @click=${(): void =>
+                    deps.views.changeAccount(
+                      { id: account.id, isArchived: !account.isArchived },
+                      account.isArchived
+                        ? 'Account unarchived.'
+                        : 'Account archived.',
+                    )}
+                >
+                  ${account.isArchived ? 'Unarchive' : 'Archive'}
+                </button>`
+        }
+      </div>
+    </li>`;
+  }
+
+  /**
    * Render the account cards, count, and projected net worth.
    * Input: accounts to show (defaults to the full in-memory list). Output: DOM.
    */
@@ -67,7 +132,6 @@ export function setupAccounts(deps: ViewDeps): AccountsView {
             else if (!dom.showAdmin.checked && isAdmin(account)) return false;
             else return true;
           });
-    dom.accountList.replaceChildren();
 
     dom.accountCount.textContent = `${visible.length} account${visible.length === 1 ? '' : 's'}`;
 
@@ -82,79 +146,20 @@ export function setupAccounts(deps: ViewDeps): AccountsView {
     )}`;
 
     if (visible.length === 0) {
-      const empty = document.createElement('li');
-      empty.className = 'empty-state';
-      empty.textContent =
-        state.allAccounts.length === 0
-          ? 'No accounts yet. Add one to get started.'
-          : 'No accounts match the current filters.';
-      dom.accountList.append(empty);
+      render(
+        html`<li class="empty-state">
+          ${
+            state.allAccounts.length === 0
+              ? 'No accounts yet. Add one to get started.'
+              : 'No accounts match the current filters.'
+          }
+        </li>`,
+        dom.accountList,
+      );
       return;
     }
 
-    for (const account of visible) {
-      const item = document.createElement('li');
-      item.className = 'account-item';
-
-      const details = document.createElement('div');
-      details.className = 'account-details';
-      const name = document.createElement('strong');
-      name.textContent = account.name;
-      const subtype = document.createElement('span');
-      subtype.textContent = formatAccountType(account.subtype);
-      const id = document.createElement('small');
-      id.textContent = account.id;
-      id.title = 'Account ID';
-      details.append(name, subtype, id);
-
-      const badge = document.createElement('span');
-      badge.className = 'account-badge';
-      badge.textContent = account.type;
-
-      if (account.isHidden || account.isArchived || isAdmin(account)) {
-        item.classList.add('is-inactive');
-      }
-
-      const actions: HTMLDivElement = document.createElement('div');
-      actions.className = 'account-actions';
-      if (!isAdmin(account)) {
-        actions.append(
-          makeActionButton('Rename', (): void =>
-            deps.views.renameAccount(account),
-          ),
-          makeActionButton(account.isHidden ? 'Unhide' : 'Hide', (): void =>
-            deps.views.changeAccount(
-              { id: account.id, isHidden: !account.isHidden },
-              account.isHidden ? 'Account unhidden.' : 'Account hidden.',
-            ),
-          ),
-          makeActionButton(
-            account.isArchived ? 'Unarchive' : 'Archive',
-            (): void =>
-              deps.views.changeAccount(
-                { id: account.id, isArchived: !account.isArchived },
-                account.isArchived
-                  ? 'Account unarchived.'
-                  : 'Account archived.',
-              ),
-          ),
-        );
-      } else {
-        actions.append('Admin accounts cannot be modified.');
-      }
-
-      const balance = document.createElement('span');
-      balance.className = 'account-balance';
-      const cleared = formatCents(account.clearedBalanceCents);
-      const projected = formatCents(account.projectedBalanceCents);
-      balance.textContent =
-        account.type === 'liability'
-          ? `${cleared} cleared · ${projected} projected owed`
-          : `${cleared} cleared · ${projected} projected`;
-
-      item.append(details, balance, badge, actions);
-      dom.accountList.append(item);
-    }
+    render(html`${visible.map(accountItem)}`, dom.accountList);
   }
 
   /**
