@@ -4,6 +4,7 @@
  * option lists and hidden flags in the dialog DOM. No DB writes.
  */
 
+import { html, render } from 'lit-html';
 import type { Category, CategoryKind, Party } from '../db/types';
 import { isAdmin } from './accounts';
 import * as dom from './dom';
@@ -27,54 +28,22 @@ export function setupTransactionSelects(
   deps: ViewDeps,
 ): TransactionSelectsView {
   /**
-   * Add one plain option to a select.
-   * Inputs: select, raw value, visible label. Output: none; DOM changed.
-   */
-  function addControlOption(
-    select: HTMLSelectElement,
-    value: string,
-    label: string,
-  ): void {
-    const option = document.createElement('option');
-    option.value = value;
-    option.textContent = label;
-    select.append(option);
-  }
-
-  /**
-   * Add one name-prefixed option per party name.
-   * Inputs: select and names. Output: none; DOM changed.
-   */
-  function addNamedOptions(
-    select: HTMLSelectElement,
-    names: readonly string[],
-  ): void {
-    for (const name of names) {
-      addControlOption(select, `name:${name}`, name);
-    }
-  }
-
-  /**
    * Fill both account selects with usable asset/liability accounts.
    * Inputs: state.allAccounts. Output: none; both selects are replaced.
    */
   function fillAccountSelects(): void {
-    dom.transactionAccountSelect.replaceChildren();
-    dom.transactionToAccountSelect.replaceChildren();
+    const options = state.allAccounts
+      .filter(
+        (account): boolean =>
+          !isAdmin(account) && !account.isArchived && !account.isHidden,
+      )
+      .map(
+        (account) =>
+          html`<option .value=${account.id}>${account.name}</option>`,
+      );
 
-    for (const account of state.allAccounts) {
-      if (isAdmin(account) || account.isArchived || account.isHidden) continue;
-
-      for (const select of [
-        dom.transactionAccountSelect,
-        dom.transactionToAccountSelect,
-      ]) {
-        const option = document.createElement('option');
-        option.value = account.id;
-        option.textContent = account.name;
-        select.append(option);
-      }
-    }
+    render(html`${options}`, dom.transactionAccountSelect);
+    render(html`${options}`, dom.transactionToAccountSelect);
   }
 
   /**
@@ -82,11 +51,13 @@ export function setupTransactionSelects(
    * Inputs: state.allParties. Output: none; the select is replaced.
    */
   function fillPartySelect(): void {
-    dom.transactionPartySelect.replaceChildren();
-    addControlOption(dom.transactionPartySelect, 'new', 'New party...');
-    addNamedOptions(
+    render(
+      html`<option value="new">New party...</option>
+        ${state.allParties.map(
+          (party: Party) =>
+            html`<option .value=${`name:${party.name}`}>${party.name}</option>`,
+        )}`,
       dom.transactionPartySelect,
-      state.allParties.map((party: Party): string => party.name),
     );
   }
 
@@ -95,18 +66,22 @@ export function setupTransactionSelects(
    * Inputs: kind and state.allCategories. Output: none; select replaced.
    */
   function fillCategorySelect(kind: CategoryKind): void {
-    dom.transactionCategorySelect.replaceChildren();
-    addControlOption(dom.transactionCategorySelect, 'new', 'New category...');
-    for (const category of state.allCategories.filter(
-      (c: Category): boolean => c.kind === kind,
-    )) {
-      const option = document.createElement('option');
-      option.value = `name:${category.name}`;
-      option.textContent = category.isDefault
-        ? `${category.name} (default)`
-        : category.name;
-      dom.transactionCategorySelect.append(option);
-    }
+    render(
+      html`<option value="new">New category...</option>
+        ${state.allCategories
+          .filter((category: Category): boolean => category.kind === kind)
+          .map(
+            (category: Category) =>
+              html`<option .value=${`name:${category.name}`}>
+                ${
+                  category.isDefault
+                    ? `${category.name} (default)`
+                    : category.name
+                }
+              </option>`,
+          )}`,
+      dom.transactionCategorySelect,
+    );
   }
 
   /**
