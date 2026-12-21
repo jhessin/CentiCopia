@@ -4,10 +4,10 @@
  * writes, category DOM, and refreshed transaction category select.
  */
 
+import { html, render, type TemplateResult } from 'lit-html';
 import type { Category } from '../db/types';
 import { categoryNameIsAvailable } from './categoryNames';
 import * as dom from './dom';
-import { makeActionButton } from './helpers';
 import { state } from './state';
 import type { ViewDeps, ViewHandles } from './types';
 
@@ -46,47 +46,64 @@ export function setupCategories(deps: ViewDeps): CategoriesView {
   }
 
   /**
+   * Build one category list row with its available actions.
+   * Input: category. Output: lit-html template; callbacks open/edit/remove.
+   */
+  function categoryItem(category: Category): TemplateResult {
+    return html`<li class="account-item">
+      <span
+        >${category.isDefault ? `${category.name} (default)` : category.name}</span
+      >
+      <button
+        type="button"
+        class="secondary-button"
+        @click=${(): void => openCategoryEditor(category)}
+      >
+        Edit
+      </button>
+      ${
+        !category.isDefault
+          ? html`<button
+                type="button"
+                class="secondary-button"
+                @click=${(): void => makeCategoryDefault(category)}
+              >
+                Make default
+              </button>
+              <button
+                type="button"
+                class="secondary-button"
+                @click=${(): void => removeCategory(category)}
+              >
+                Remove
+              </button>`
+          : ''
+      }
+    </li>`;
+  }
+
+  /**
    * Render expense and income category lists.
    * Input: categories to show (defaults to state.allCategories). Output: DOM.
    */
   function renderCategories(
     categories: Category[] = state.allCategories,
   ): void {
-    dom.expenseCategoryList.replaceChildren();
-    dom.incomeCategoryList.replaceChildren();
     dom.categoryCount.textContent = `${categories.length} categories`;
 
-    for (const category of categories) {
-      const item = document.createElement('li');
-      item.className = 'account-item';
-      const name = document.createElement('span');
-      name.textContent = category.isDefault
-        ? `${category.name} (default)`
-        : category.name;
-      const edit = makeActionButton('Edit', (): void => {
-        openCategoryEditor(category);
-      });
-      item.append(name, edit);
-
-      if (!category.isDefault) {
-        item.append(
-          makeActionButton('Make default', (): void => {
-            makeCategoryDefault(category);
-          }),
-        );
-        item.append(
-          makeActionButton('Remove', (): void => {
-            removeCategory(category);
-          }),
-        );
-      }
-
-      const list =
-        category.kind === 'expense'
-          ? dom.expenseCategoryList
-          : dom.incomeCategoryList;
-      list.append(item);
-    }
+    // Each list keeps the original source order after filtering by kind.
+    render(
+      html`${categories
+        .filter((category: Category): boolean => category.kind === 'expense')
+        .map(categoryItem)}`,
+      dom.expenseCategoryList,
+    );
+    render(
+      html`${categories
+        .filter((category: Category): boolean => category.kind === 'income')
+        .map(categoryItem)}`,
+      dom.incomeCategoryList,
+    );
   }
 
   /**
