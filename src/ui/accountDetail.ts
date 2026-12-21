@@ -5,6 +5,7 @@
  * and the transaction-dialog view handle.
  */
 
+import { html, render } from 'lit-html';
 import { formatCents } from '../core/money';
 import type { Account, TransactionSummary } from '../db/types';
 import * as dom from './dom';
@@ -46,7 +47,6 @@ export function setupAccountDetail(deps: ViewDeps): AccountDetailView {
    */
   function renderAccountTransactions(): void {
     const transactions: TransactionSummary[] = selectedAccountTransactions();
-    dom.accountTransactionList.replaceChildren();
     dom.accountTransactionCount.textContent =
       state.selectedAccountId === null
         ? 'No account selected.'
@@ -54,28 +54,38 @@ export function setupAccountDetail(deps: ViewDeps): AccountDetailView {
             transactions.length === 1 ? '' : 's'
           }`;
 
-    if (state.selectedAccountId === null) return;
-
-    if (transactions.length === 0) {
-      const empty = document.createElement('li');
-      empty.className = 'empty-state';
-      empty.textContent = 'No transactions for this account yet.';
-      dom.accountTransactionList.append(empty);
+    if (state.selectedAccountId === null) {
+      render(html``, dom.accountTransactionList);
       return;
     }
 
-    for (const transaction of transactions) {
-      const item = document.createElement('li');
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'account-item account-item-button';
-      button.textContent = `${transaction.occurredOn} · ${transaction.kind} · ${formatCents(transaction.amountCents)}`;
-      button.addEventListener('click', (): void => {
-        deps.views.openEditTransactionDialog(transaction);
-      });
-      item.append(button);
-      dom.accountTransactionList.append(item);
+    if (transactions.length === 0) {
+      render(
+        html`<li class="empty-state">
+          No transactions for this account yet.
+        </li>`,
+        dom.accountTransactionList,
+      );
+      return;
     }
+
+    render(
+      html`${transactions.map(
+        (transaction: TransactionSummary) =>
+          html`<li>
+            <button
+              type="button"
+              class="account-item account-item-button"
+              @click=${(): void =>
+                deps.views.openEditTransactionDialog(transaction)}
+            >
+              ${transaction.occurredOn} · ${transaction.kind} ·
+              ${formatCents(transaction.amountCents)}
+            </button>
+          </li>`,
+      )}`,
+      dom.accountTransactionList,
+    );
   }
 
   /**
