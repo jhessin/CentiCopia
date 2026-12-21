@@ -4,10 +4,10 @@
  * list plus transaction party select. Depends on shared name matching.
  */
 
+import { html, render } from 'lit-html';
 import { findExactName, findNearName } from '../core/names';
 import type { Party } from '../db/types';
 import * as dom from './dom';
-import { makeActionButton } from './helpers';
 import { state } from './state';
 import type { ViewDeps, ViewHandles } from './types';
 
@@ -67,31 +67,43 @@ export function setupParties(deps: ViewDeps): PartiesView {
    * Input: parties to show (defaults to state.allParties). Output: DOM.
    */
   function renderParties(parties: Party[] = state.allParties): void {
-    dom.partyList.replaceChildren();
     dom.partyCount.textContent = `${parties.length} parties`;
 
     if (parties.length === 0) {
-      const empty = document.createElement('li');
-      empty.className = 'empty-state';
-      empty.textContent = 'No parties yet. Add one to get started.';
-      dom.partyList.append(empty);
+      render(
+        html`<li class="empty-state">
+          No parties yet. Add one to get started.
+        </li>`,
+        dom.partyList,
+      );
       return;
     }
 
-    for (const party of parties) {
-      const item = document.createElement('li');
-      item.className = 'account-item';
-      const name = document.createElement('span');
-      name.textContent = party.name;
-      const edit = makeActionButton('Edit', (): void => {
-        openPartyEditor(party);
-      });
-      const remove = makeActionButton('Remove', (): void => {
-        removeParty(party);
-      });
-      item.append(name, edit, remove);
-      dom.partyList.append(item);
-    }
+    // lit-html escapes names and wires callbacks, replacing the old buttons
+    // built with createElement + addEventListener.
+    render(
+      html`${parties.map(
+        (party: Party) =>
+          html`<li class="account-item">
+            <span>${party.name}</span>
+            <button
+              type="button"
+              class="secondary-button"
+              @click=${(): void => openPartyEditor(party)}
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              class="secondary-button"
+              @click=${(): void => removeParty(party)}
+            >
+              Remove
+            </button>
+          </li>`,
+      )}`,
+      dom.partyList,
+    );
   }
 
   /**
