@@ -7,6 +7,10 @@
 import { mapCsvRow, parseCsv, type CsvRow } from '../core/csv';
 import type { DatabaseClient } from '../db/client';
 import {
+  csvImportFinalMessage,
+  csvImportResultMessage,
+} from './csvImportMessages';
+import {
   readMapping,
   readRenames,
   renderColumnPreview,
@@ -174,18 +178,11 @@ export function setupCsvImport(options: CsvImportOptions): CsvImportController {
     try {
       const result = await options.database.importCsv(mode, resolved);
       await options.refreshAll();
-      statusText.textContent =
-        `Imported ${result.imported} transaction(s); ` +
-        `skipped ${result.skippedDuplicates} possible duplicate(s); ` +
-        `added ${result.accountsCreated} account(s), ` +
-        `${result.partiesCreated} party/parties, and ` +
-        `${result.categoriesCreated} category/categories.`;
+      statusText.textContent = csvImportResultMessage(result);
       options.setStatus('CSV import complete.', 'success');
       fileInput.value = '';
       clear();
-      statusText.textContent =
-        `Imported ${result.imported} transaction(s); ` +
-        `skipped ${result.skippedDuplicates} possible duplicate(s).`;
+      statusText.textContent = csvImportFinalMessage(result);
     } catch (error) {
       statusText.textContent =
         error instanceof Error ? error.message : 'CSV import failed.';

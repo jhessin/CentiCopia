@@ -1,24 +1,8 @@
 /**
- * Small UI helpers shared by views: action buttons, local date, and amount /
- * account-type formatting. Inputs are plain strings; outputs are DOM nodes or
- * display strings. No DB or app-state access.
+ * Small UI helpers shared by views: local date and amount / account-type
+ * formatting. Inputs are plain strings; outputs are display strings. No DB,
+ * DOM, or app-state access.
  */
-
-/**
- * Create a small secondary action button wired to an onClick handler.
- * Inputs: visible label and callback. Output: button element.
- */
-export function makeActionButton(
-  label: string,
-  onClick: () => void,
-): HTMLButtonElement {
-  const button: HTMLButtonElement = document.createElement('button');
-  button.type = 'button';
-  button.className = 'secondary-button';
-  button.textContent = label;
-  button.addEventListener('click', onClick);
-  return button;
-}
 
 /**
  * Return today's date in local time as YYYY-MM-DD.
