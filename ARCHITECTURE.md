@@ -3,83 +3,195 @@
 This is the map for reading the code. It is updated in the same change that
 changes the structure, so it should be trusted over memory.
 
+CentiCopia is local-first: accounts, parties, categories, and transactions live
+in SQLite on the user's own device (OPFS), not in a cloud service. The browser
+UI never writes SQL; it sends typed requests to a worker, which owns the
+database.
+
 ## Data flow
 
 ```text
-index.html (elements)
-  -> src/main.ts (app wiring and non-CSV views)
-  -> src/ui/csvImport.ts + src/ui/csvPreview.ts (CSV screen)
-  -> src/db/client.ts (typed worker requests)
+index.html (static shell)
+  -> src/main.ts (bootstrap and cross-view wiring)
+  -> src/ui/* (lit-html templates for dynamic lists, textContent for status)
+  -> src/ui/state.ts (in-memory copies of DB data and selection/editing ids)
+  -> src/db/client.ts + src/db/clientBase.ts (typed worker requests)
   -> src/db/sqlite.worker.ts (dispatch only)
-  -> src/db/csvImport.ts (CSV writes) or sibling mappers
-  -> SQLite / OPFS
+  -> src/db/handlers/* and src/db/transactions.ts (SQL and validation)
+  -> SQLite WASM (OPFS, on-device)
+  -> DatabaseResponse -> state -> re-render
 ```
 
-The browser UI never writes SQL. The worker is the only SQL owner. Pure rules
-(money, dates, names, ledger entries, CSV parsing) live in `src/core/` and are
-unit tested without a browser.
+The worker request union in `src/db/protocol.ts` has **19 command types** (the
+split spec says 17; that count was wrong, and the protocol itself was not
+changed). Every request carries an id, and every response echoes it so the
+client can resolve the matching promise. The worker posts one `ready` response
+after schema initialization and a `fatal` response if startup fails.
+
+Refresh pattern: mutate through `DatabaseClient`, re-fetch the entity list,
+then re-render. There is no state library, cache, or server.
 
 ## Files and their jobs
 
+Counts are line counts after the split; `.ts` files are kept near or under 200
+lines. The two empty `.gitkeep` files are placeholders.
+
 ### Entry and UI
 
-- `index.html` — all page sections, forms, buttons, and status regions.
-- `src/main.ts` — wires accounts, parties, categories, transactions, import,
-  export, theme, navigation, and initialization. CSV details are delegated.
-- `src/ui/csvImport.ts` — owns CSV import state and actions; calls the core
-  parser and the database client, then refreshes the app.
-- `src/ui/csvPreview.ts` — renders the CSV column picks, rename inputs, and
-  parsed-row table. Uses `textContent` so CSV text cannot inject HTML.
-- `src/styles/main.css` — shared theme and responsive layout.
+- `src/main.ts` (115) — bootstrap only: create the client, initialize theme and
+  menu, register view handles, set up the CSV screen, and load initial data.
+- `src/ui/types.ts` (59) — `ViewDeps`, `ViewHandles`, and `UiActions` types; no
+  runtime behavior. `main.ts` fills one shared `views` object after setup so
+  view modules never import each other.
+- `src/ui/state.ts` (139) — shared data snapshot, selection/editing ids, and
+  `setBusy` / `setStatus` / `runAction` / `setCsvBusy` helpers.
+- `src/ui/dom.ts` (187) — typed lookups of the static elements in
+  `index.html`, grouped by panel.
+- `src/ui/theme.ts` (42) — theme cookie, apply-on-load, and toggle wiring.
+- `src/ui/views.ts` (49) — view-tab switching and the mobile menu toggle.
+- `src/ui/helpers.ts` (41) — local date, typed-amount formatting, and account
+  subtype labels.
+- `src/ui/accounts.ts` (188) — account list cards, count, net worth, subtype
+  guard, and `refreshAccounts`.
+- `src/ui/accountNav.ts` (76) — grouped sidebar account buttons.
+- `src/ui/accountDetail.ts` (143) — selected-account panel, account transaction
+  list, `refreshTransactions`, and account selection.
+- `src/ui/accountForm.ts` (121) — add-account submit, rename, hide/archive, and
+  refresh actions.
+- `src/ui/transactionForm.ts` (142) — add/edit transaction dialog and submit.
+- `src/ui/transactionInput.ts` (108) — pure form validation that builds the DB
+  input; unit tested without a DOM.
+- `src/ui/transactionSelects.ts` (131) — option lists and field visibility for
+  the transaction dialog.
+- `src/ui/parties.ts` (198) — party list, editor panel, and CRUD actions.
+- `src/ui/categories.ts` (199) — expense/income category lists, editor, default
+  promotion, and removal.
+- `src/ui/categoryNames.ts` (43) — shared near/exact name check for categories.
+- `src/ui/backup.ts` (124) — JSON export download and preview-then-confirm
+  import flow.
+- `src/ui/backupPayload.ts` (101) — pure backup validation, preview text, and
+  import/export envelope helpers; unit tested.
+- `src/ui/reset.ts` (32) — reset-data flow with the typed verification phrase.
+- `src/ui/csvImport.ts` (198) — CSV screen state, listeners, and preview/commit
+  actions; delegates DOM lookups and result wording.
+- `src/ui/csvDom.ts` (48) — typed lookups for the CSV screen's static controls.
+- `src/ui/csvImportMessages.ts` (32) — pure CSV result sentences; unit tested.
+- `src/ui/csvPreview.ts` (186) — CSV mapping controls, rename inputs, and row
+  table. Uses `createElement` + `textContent` (no lit, no innerHTML), so CSV
+  text cannot inject HTML.
+- `src/styles/main.css` (545) — shared theme and responsive layout.
+  Intentionally untouched by the split; it is pre-existing styling, not a
+  JavaScript view file.
 
 ### Pure rules
 
-- `src/core/money.ts` — parse/format integer cents.
-- `src/core/dates.ts` — ISO date validation.
-- `src/core/names.ts` — trim/case rules, exact match, and near-match detection.
-- `src/core/accounts.ts` — account-name normalization.
-- `src/core/categories.ts` — fixed default category IDs.
-- `src/core/ledger.ts` — balanced double-entry drafts and balance math.
-- `src/core/csv.ts` — map CSV columns to rows, normalize dates and amounts,
+- `src/core/money.ts` (33) — parse/format integer cents.
+- `src/core/dates.ts` (9) — ISO date validation.
+- `src/core/names.ts` (56) — trim/case rules, exact match, and near-match
+  detection. This is the shared Party/Account/Category rule from AGENTS.md.
+- `src/core/accounts.ts` (5), `src/core/categories.ts` (4) — account-name
+  normalization and fixed default category IDs.
+- `src/core/ledger.ts` (125) — balanced double-entry drafts and balance math.
+- `src/core/csv.ts` (185) — map CSV columns to rows, normalize dates/amounts,
   and build duplicate keys.
-- `src/core/csvParse.ts` — split CSV text into cells, including quoted commas
-  and newlines.
+- `src/core/csvParse.ts` (111) — split CSV text into cells, including quoted
+  commas and newlines.
 
 ### Database boundary
 
-- `src/db/types.ts` — shared data shapes, including `CsvImportResult`.
-- `src/db/protocol.ts` — discriminated unions for worker requests/responses.
-- `src/db/client.ts` — one typed method per command, including `importCsv`.
-- `src/db/sqlite.worker.ts` — opens SQLite/OPFS and dispatches commands.
-- `src/db/csvImport.ts` — applies CSV rows in one SQL transaction. Replaces or
-  merges and skips duplicates.
-- `src/db/csvImportSupport.ts` — resolves CSV names to IDs and builds balanced
-  ledger entries.
-- `src/db/account.mapper.ts`, `party.mapper.ts`, `category.mapper.ts`,
-  `transaction.mapper.ts` — validate and map raw SQL rows to app types.
+- `src/db/types.ts` (163) — shared data shapes, including `CsvImportResult`.
+- `src/db/protocol.ts` (170) — request/response unions; unchanged by the split.
+- `src/db/client.ts` (178) — one typed method per command; the UI surface.
+- `src/db/clientBase.ts` (77) — worker creation, request ids, and promise
+  plumbing. Named `clientBase.ts` rather than the spec's `clientApi.ts` because
+  the API methods stayed in `client.ts`.
+- `src/db/sqlite.worker.ts` (137) — worker setup and a one-case-per-command
+  dispatch table; no business logic.
+- `src/db/init.ts` (65) — open OPFS, check schema, and migrate to
+  `user_version = 8`; ordering is deliberate and preserved from the original.
+- `src/db/queries.ts` (78) — shared SQL select constants and row reads.
+- `src/db/transactions.ts` (191) — transaction validation, party/category
+  resolution, and balanced entry insertion.
+- `src/db/handlers/accounts.ts` (182) — account reads and writes.
+- `src/db/handlers/parties.ts` (115) — party reads and writes.
+- `src/db/handlers/categories.ts` (128) — category reads, defaults, and
+  removal.
+- `src/db/handlers/transactions.ts` (77) — transaction reads and writes.
+- `src/db/handlers/export.ts` (79) — export data read.
+- `src/db/handlers/import.ts` (121) — JSON backup apply.
+- `src/db/handlers/csv.ts` (21) — CSV command adapter.
+- `src/db/handlers/reset.ts` (36) — reset command.
+- `src/db/csvImport.ts` (133) — apply CSV rows in one SQL transaction; replace
+  or merge, skipping duplicates.
+- `src/db/csvImportSupport.ts` (167) — resolve CSV names to IDs and build
+  balanced ledger entries.
+- `src/db/account.mapper.ts` (64), `party.mapper.ts` (47),
+  `category.mapper.ts` (30), `transaction.mapper.ts` (106) — validate and map
+  raw SQL rows to app types.
 
-### Storage and assets
+### Storage and documents
 
 - `database/schema.sql` — tables, constraints, and seeded system records.
 - `public/sw.js`, `public/manifest.webmanifest` — offline app shell.
 - `docs/DESIGN.md`, `docs/ledger_rules.md` — product and ledger decisions.
-- `docs/csv_import_spec.md` — approved spec for the CSV feature.
+- `docs/split_spec.md` — the approved spec for this refactor.
 - `docs/sprint_log.md` — what actually happened each iteration.
 
-## Key decisions
+## Key decisions and why
 
-1. **Integer cents only.** No floating-point money math.
-2. **Positive = debit.** Expenses and transfers subtract from the user account;
-   income adds to it.
-3. **Categories, not income/expense accounts, are the user-facing side.** The
-   system Income and Expenses accounts balance ordinary cashflow entries.
-4. **Transfers are two entries between two real accounts.** No special table.
-   CSV rows with a mapped transfer account become transfers.
-5. **CSV import is review-then-commit.** The UI parses and shows rows first;
-   the worker writes only after the user confirms.
-6. **Replace keeps system records.** Protected accounts and the two default
-   categories survive; user-created records are cleared before import.
-7. **Merge reuses exact names.** Near matches are surfaced in the UI so the
-   user can rename a CSV value before importing.
-8. **Duplicates are skipped, never overwritten.** The key is account, date,
-   amount, and memo; the status line reports the skipped count.
+1. **SQLite WASM in a worker with OPFS.** Data stays on the device, and SQL
+   never runs on the main thread. SAHPool avoids COOP/COEP dependence in
+   production hosting.
+2. **The worker protocol is frozen.** Requests and responses keep their
+   original shapes and ids; the split only moved code behind the dispatcher.
+3. **lit-html for dynamic UI.** Lists and option sets are templates in
+   `src/ui/*`. Interpolated values are escaped by default; `unsafeHTML` is
+   forbidden. Static page structure stays in `index.html`.
+4. **Small files, one job each.** Over-cap files were split again; small pure
+   helpers (`transactionInput`, `backupPayload`, `csvImportMessages`,
+   `categoryNames`) exist so wording and validation can be tested directly.
+   The backup worker handler was split into export/import/reset instead of one
+   `backup.ts` (which would have been 210 lines).
+5. **Shared `views` object, filled by `main.ts`.** This avoids circular imports
+   between view modules while keeping each view's public handles explicit in
+   `types.ts`.
+6. **Party terminology and name matching.** External money sources go to
+   Parties. Exact names are reused; very similar names produce a warning. Reset
+   requires typing `DELETE MY DATA`; export remains a separate, optional step.
+7. **Plain language in user-facing text.** Confirmation and status messages say
+   what will happen in words, not raw AND/OR or protocol names.
+8. **No behavior, schema, or format changes.** `formatVersion`, `user_version`,
+   export JSON shape, ledger rules, and all existing wording were preserved.
+
+## How to run
+
+```powershell
+npm install
+npm run dev          # local dev server
+npm test             # Vitest suite
+npm test -- --run    # same suite, single run
+npm run typecheck
+npm run format       # Prettier write (run after changes)
+npm run format:check
+npm run build        # typecheck + production bundle
+```
+
+Deployment is Cloudflare Pages, auto-deployed from GitHub `main`. The split
+lives on the local branch `refactor/split-ui-worker` until Jim's review;
+merging to `main` is publishing and must wait for his word.
+
+## Known limitations / deliberate non-goals
+
+- The split spec's "17 request types" count is inaccurate: `protocol.ts` has
+  19 command types. No request/response shape changed.
+- Browser verification was a headless Chrome/CDP smoke run, not a full manual
+  click-through of every screen. It covered startup, account/party/category
+  creation, account selection, transaction creation and detail list, import-tab
+  controls, and reset cancellation. CSV import and export downloads were not
+  exercised in the browser; their pure helpers and DB paths have unit tests.
+- `src/ui/csvPreview.ts` is still hand-built DOM (safe `textContent`, no
+  `unsafeHTML`). It was deliberately left as-is to protect CSV parsing behavior.
+- `src/styles/main.css` is 545 lines and unchanged; the ~200-line cap applies
+  to the TypeScript files this task split.
+- Filter system, optional encryption, and other board cards remain unbuilt;
+  this refactor did not add features.
