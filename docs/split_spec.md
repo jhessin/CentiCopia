@@ -69,21 +69,21 @@ and the review packet says why. Existing fitting files stay put.
 
 ### UI — `src/main.ts` becomes bootstrap only
 
-| File | One job | Est. lines |
-|---|---|---|
-| `src/main.ts` | Bootstrap: create `DatabaseClient`, init theme, wire views, call `initializeApp` | ~60 |
-| `src/ui/state.ts` | Shared app state (`allAccounts`, `allParties`, `allCategories`, `allTransactions`, selection/editing ids, `busy`) + `setBusy`/`setStatus`/`runAction` helpers | ~150 |
-| `src/ui/dom.ts` | `getElement` helper + typed lookups of the static elements in `index.html`, grouped by panel | ~180 |
-| `src/ui/theme.ts` | Theme cookie read/write, `applyTheme`, `initTheme`, toggle wiring | ~60 |
-| `src/ui/views.ts` | View-tab switching (`showView`), menu toggle | ~70 |
-| `src/ui/accounts.ts` | Account list + nav groups rendering (`renderAccounts`, `renderNavAccountGroups`, subtype labels) | ~190 |
-| `src/ui/accountDetail.ts` | Selected-account panel + its transaction list (`renderSelectedAccount`, `renderAccountTransactions`, `selectAccount`) | ~150 |
-| `src/ui/accountForm.ts` | Add-account form submit, rename/archive/etc. actions (`changeAccount`, `renameAccount`), refresh | ~170 |
-| `src/ui/transactionForm.ts` | Transaction dialog: open/edit, kind/party/category field syncing, select filling, submit | ~200 |
-| `src/ui/parties.ts` | Party list, editor panel, add/edit/remove, name-availability check | ~190 |
-| `src/ui/categories.ts` | Category lists (expense/income), editor, default/remove, name check | ~180 |
-| `src/ui/backup.ts` | JSON export download + import file reading/confirm/apply | ~180 |
-| `src/ui/reset.ts` | Reset-data flow with its verification step | ~60 |
+| File                        | One job                                                                                                                                                       | Est. lines |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| `src/main.ts`               | Bootstrap: create `DatabaseClient`, init theme, wire views, call `initializeApp`                                                                              | ~60        |
+| `src/ui/state.ts`           | Shared app state (`allAccounts`, `allParties`, `allCategories`, `allTransactions`, selection/editing ids, `busy`) + `setBusy`/`setStatus`/`runAction` helpers | ~150       |
+| `src/ui/dom.ts`             | `getElement` helper + typed lookups of the static elements in `index.html`, grouped by panel                                                                  | ~180       |
+| `src/ui/theme.ts`           | Theme cookie read/write, `applyTheme`, `initTheme`, toggle wiring                                                                                             | ~60        |
+| `src/ui/views.ts`           | View-tab switching (`showView`), menu toggle                                                                                                                  | ~70        |
+| `src/ui/accounts.ts`        | Account list + nav groups rendering (`renderAccounts`, `renderNavAccountGroups`, subtype labels)                                                              | ~190       |
+| `src/ui/accountDetail.ts`   | Selected-account panel + its transaction list (`renderSelectedAccount`, `renderAccountTransactions`, `selectAccount`)                                         | ~150       |
+| `src/ui/accountForm.ts`     | Add-account form submit, rename/archive/etc. actions (`changeAccount`, `renameAccount`), refresh                                                              | ~170       |
+| `src/ui/transactionForm.ts` | Transaction dialog: open/edit, kind/party/category field syncing, select filling, submit                                                                      | ~200       |
+| `src/ui/parties.ts`         | Party list, editor panel, add/edit/remove, name-availability check                                                                                            | ~190       |
+| `src/ui/categories.ts`      | Category lists (expense/income), editor, default/remove, name check                                                                                           | ~180       |
+| `src/ui/backup.ts`          | JSON export download + import file reading/confirm/apply                                                                                                      | ~180       |
+| `src/ui/reset.ts`           | Reset-data flow with its verification step                                                                                                                    | ~60        |
 
 Existing `src/ui/csvImport.ts` / `csvPreview.ts`: check line counts in
 step 0; split only if over cap (likely `csvPreview` → preview table +
@@ -91,18 +91,18 @@ mapping controls), otherwise add header comments and leave.
 
 ### Database worker — `src/db/sqlite.worker.ts` becomes the switchboard
 
-| File | One job | Est. lines |
-|---|---|---|
-| `src/db/sqlite.worker.ts` | Worker entry: init, `onmessage` dispatch table routing each request type to its handler, error envelope | ~120 |
-| `src/db/init.ts` | `initializeDatabase`: open OPFS DB, schema validity, migrations to `user_version = 8` | ~180 |
-| `src/db/queries.ts` | Shared SQL constants (`ACCOUNT_SELECT`, `TRANSACTION_SELECT`) + row-to-summary reads | ~120 |
-| `src/db/transactions.ts` | Transaction validation + insertion (`validateTransactionInput`, `insertTransaction`, entries, party/category resolution) | ~200 |
-| `src/db/handlers/accounts.ts` | `getAccounts`, `createAccount`, `updateAccount` | ~190 |
-| `src/db/handlers/parties.ts` | `getParties`, `createParty`, `updateParty`, `removeParty` | ~150 |
-| `src/db/handlers/categories.ts` | `getCategories`, `createCategory`, `setDefaultCategory`, `updateCategoryName`, `removeCategory` | ~150 |
-| `src/db/handlers/transactions.ts` | `getTransactions`, `createTransaction`, `updateTransaction` | ~120 |
-| `src/db/handlers/backup.ts` | `getExportData`, `applyImport`, `resetData` | ~200 |
-| `src/db/handlers/csv.ts` | `importCsv` (delegates to existing `csvImport.ts`) | ~40 |
+| File                              | One job                                                                                                                  | Est. lines |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------- |
+| `src/db/sqlite.worker.ts`         | Worker entry: init, `onmessage` dispatch table routing each request type to its handler, error envelope                  | ~120       |
+| `src/db/init.ts`                  | `initializeDatabase`: open OPFS DB, schema validity, migrations to `user_version = 8`                                    | ~180       |
+| `src/db/queries.ts`               | Shared SQL constants (`ACCOUNT_SELECT`, `TRANSACTION_SELECT`) + row-to-summary reads                                     | ~120       |
+| `src/db/transactions.ts`          | Transaction validation + insertion (`validateTransactionInput`, `insertTransaction`, entries, party/category resolution) | ~200       |
+| `src/db/handlers/accounts.ts`     | `getAccounts`, `createAccount`, `updateAccount`                                                                          | ~190       |
+| `src/db/handlers/parties.ts`      | `getParties`, `createParty`, `updateParty`, `removeParty`                                                                | ~150       |
+| `src/db/handlers/categories.ts`   | `getCategories`, `createCategory`, `setDefaultCategory`, `updateCategoryName`, `removeCategory`                          | ~150       |
+| `src/db/handlers/transactions.ts` | `getTransactions`, `createTransaction`, `updateTransaction`                                                              | ~120       |
+| `src/db/handlers/backup.ts`       | `getExportData`, `applyImport`, `resetData`                                                                              | ~200       |
+| `src/db/handlers/csv.ts`          | `importCsv` (delegates to existing `csvImport.ts`)                                                                       | ~40        |
 
 ### Client
 
@@ -121,9 +121,9 @@ plus `ARCHITECTURE.md`.
   No other new dependencies; no build-config changes (Vite handles it
   as-is).
 - It enters only in `src/ui/*` render functions: hand-built
-  `createElement`/`append` trees become `html\`...\`` templates
-  rendered with `render(template, container)`. Event handlers attach
-  via `@click=${...}` in the template, replacing `addEventListener`
+  `createElement`/`append` trees become `html\`...\``templates
+rendered with`render(template, container)`. Event handlers attach
+via `@click=${...}`in the template, replacing`addEventListener`
   on generated nodes.
 - **Escaping:** lit-html escapes interpolated values by default. This
   is the safety property that matters here — party names, account
@@ -206,20 +206,20 @@ claim behavior the code doesn't have.
 
 **Risks**
 
-- *Silent behavior drift* in a 1,479-line UI file: event wiring and
+- _Silent behavior drift_ in a 1,479-line UI file: event wiring and
   busy-state handling are spread across the file; a missed listener
   won't fail typecheck. Mitigation: one view per commit, manual run
   after each, existing Vitest suite green throughout. Unknown: how
   much of the UI the current tests actually cover (core/db logic is
   the likely coverage; DOM rendering probably isn't) — step 0 reports
   this honestly.
-- *Worker init ordering:* migrations + schema validity checks are
+- _Worker init ordering:_ migrations + schema validity checks are
   delicate; extraction must preserve exact order. Mitigation: pure
   move, no logic edits in step 1.
-- *Estimate creep:* `transactionForm.ts` and `handlers/backup.ts` are
+- _Estimate creep:_ `transactionForm.ts` and `handlers/backup.ts` are
   the likeliest to exceed 200 lines; both have natural second splits
   (select-filling; export vs. import) if needed.
-- *Deploy risk* is contained by the branch-until-review rule above.
+- _Deploy risk_ is contained by the branch-until-review rule above.
 
 **Questions for Jim**
 
@@ -241,7 +241,7 @@ claim behavior the code doesn't have.
    every file ≤ ~200 or named with the reason.
 3. How to run it (`npm run dev`), test it (`npm test`), and what was
    actually verified (test results, build, manual checks per view) —
-   including anything *not* verified.
+   including anything _not_ verified.
 4. Decisions made without him, anything unfinished, known limitations.
 5. The branch/commit range to read through, file by file. Anything he
    can't explain gets rewritten simpler or cut before merge; merge to
