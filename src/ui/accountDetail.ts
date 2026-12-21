@@ -16,7 +16,10 @@ import type { ViewDeps, ViewHandles } from './types';
 /** The selected-account part of the shared view handle object. */
 export type AccountDetailView = Pick<
   ViewHandles,
-  'renderSelectedAccount' | 'renderAccountTransactions' | 'selectAccount'
+  | 'refreshTransactions'
+  | 'renderSelectedAccount'
+  | 'renderAccountTransactions'
+  | 'selectAccount'
 >;
 
 /**
@@ -111,6 +114,16 @@ export function setupAccountDetail(deps: ViewDeps): AccountDetailView {
   }
 
   /**
+   * Reload transactions from the DB, then redraw the selected-account list.
+   * Inputs: none. Output: resolves when the list is current.
+   * Side effects: replaces the in-memory transaction snapshot and DOM list.
+   */
+  async function refreshTransactions(): Promise<void> {
+    state.allTransactions = await deps.database.getTransactions();
+    renderAccountTransactions();
+  }
+
+  /**
    * Select an account and show its detail view.
    * Input: account id. Output: none. Side effects: nav/detail DOM.
    */
@@ -122,6 +135,7 @@ export function setupAccountDetail(deps: ViewDeps): AccountDetailView {
   }
 
   return {
+    refreshTransactions,
     renderSelectedAccount,
     renderAccountTransactions,
     selectAccount,
