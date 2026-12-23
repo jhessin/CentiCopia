@@ -1,16 +1,21 @@
-/**
+﻿/**
  * Selected-account detail panel. Inputs: state.allAccounts,
  * state.allTransactions, and the selected account id. Outputs: detail title,
- * balances, transaction list, and panel visibility. Depends on money helper
- * and the transaction-dialog view handle.
+ * balances, transaction list, and panel visibility. Depends on money helper,
+ * transaction row math, and the transaction-dialog view handle.
  */
 
 import { html, render } from 'lit-html';
 import { formatCents } from '../core/money';
 import type { Account, TransactionSummary } from '../db/types';
+import {
+  buildTransactionRows,
+  signedAmountForAccount,
+  type TransactionRow,
+} from './accountDetailRows';
 import * as dom from './dom';
-import { showView } from './views';
 import { state } from './state';
+import { showView } from './views';
 import type { ViewDeps, ViewHandles } from './types';
 
 /** The selected-account part of the shared view handle object. */
@@ -27,10 +32,7 @@ export type AccountDetailView = Pick<
  * Output: render and selection handles.
  */
 export function setupAccountDetail(deps: ViewDeps): AccountDetailView {
-  /**
-   * Collect transactions that touch the selected account, in date order.
-   * Inputs: selection and in-memory transactions. Output: sorted summaries.
-   */
+  /** Collect transactions that touch the selected account, oldest-first. */
   function selectedAccountTransactions(): TransactionSummary[] {
     if (state.selectedAccountId === null) return [];
     return state.allTransactions
@@ -45,24 +47,38 @@ export function setupAccountDetail(deps: ViewDeps): AccountDetailView {
   }
 
   /**
+   * Build display rows for the selected account, or empty when none.
+   * Running totals are computed oldest-first, then rows are reversed so the
+   * newest transaction appears at the top like a banking register.
+   */
+  function transactionRows(): TransactionRow[] {
+    const account: Account | undefined = state.allAccounts.find(
+      (item: Account): boolean => item.id === state.selectedAccountId,
+    );
+    if (account === undefined) return [];
+    return buildTransactionRows(
+      account,
+      selectedAccountTransactions(),
+    ).reverse();
+  }
+
+  /**
    * Render the selected account's transaction list.
-   * Inputs: selection and in-memory transactions. Output: DOM.
+   * Shows date, party, signed amount, and running total per row.
    */
   function renderAccountTransactions(): void {
-    const transactions: TransactionSummary[] = selectedAccountTransactions();
+    const rows: TransactionRow[] = transactionRows();
     dom.accountTransactionCount.textContent =
       state.selectedAccountId === null
         ? 'No account selected.'
-        : `${transactions.length} transaction${
-            transactions.length === 1 ? '' : 's'
-          }`;
+        : `${rows.length} transaction${rows.length === 1 ? '' : 's'}`;
 
     if (state.selectedAccountId === null) {
       render(html``, dom.accountTransactionList);
       return;
     }
 
-    if (transactions.length === 0) {
+    if (rows.length === 0) {
       render(
         html`<li class="empty-state">
           No transactions for this account yet.
@@ -73,28 +89,44 @@ export function setupAccountDetail(deps: ViewDeps): AccountDetailView {
     }
 
     render(
-      html`${transactions.map(
-        (transaction: TransactionSummary) =>
-          html`<li>
+      html`<li class="account-transaction-row account-transaction-header">
+          <span class="txn-date">Date</span>
+          <span class="txn-party">Party</span>
+          <span class="txn-amount">Amount</span>
+          <span class="txn-running">Running total</span>
+        </li>
+        ${rows.map((row: TransactionRow) => {
+          const transaction: TransactionSummary = row.transaction;
+          const accountId: string = state.selectedAccountId as string;
+          const amountCents: number = signedAmountForAccount(
+            transaction,
+            accountId,
+          );
+          // Party is the primary label; fall back to memo (e.g. opening balance).
+          const partyLabel: string =
+            transaction.partyName ?? transaction.memo ?? '—';
+
+          return html`<li>
             <button
               type="button"
-              class="account-item account-item-button"
+              class="account-item account-item-button account-transaction-row"
               @click=${(): void =>
                 deps.views.openEditTransactionDialog(transaction)}
             >
-              ${transaction.occurredOn} · ${transaction.kind} ·
-              ${formatCents(transaction.amountCents)}
+              <span class="txn-date">${transaction.occurredOn}</span>
+              <span class="txn-party">${partyLabel}</span>
+              <span class="txn-amount">${formatCents(amountCents)}</span>
+              <span class="txn-running"
+                >${formatCents(row.runningTotalCents)}</span
+              >
             </button>
-          </li>`,
-      )}`,
+          </li>`;
+        })}`,
       dom.accountTransactionList,
     );
   }
 
-  /**
-   * Show either the account list or the selected account's detail panel.
-   * Inputs: state selection and busy flag. Output: DOM visibility and text.
-   */
+  /** Show either the account list or the selected account's detail panel. */
   function renderSelectedAccount(): void {
     const account: Account | undefined = state.allAccounts.find(
       (item: Account): boolean => item.id === state.selectedAccountId,
@@ -113,20 +145,13 @@ export function setupAccountDetail(deps: ViewDeps): AccountDetailView {
       `${formatCents(account.projectedBalanceCents)} projected`;
   }
 
-  /**
-   * Reload transactions from the DB, then redraw the selected-account list.
-   * Inputs: none. Output: resolves when the list is current.
-   * Side effects: replaces the in-memory transaction snapshot and DOM list.
-   */
+  /** Reload transactions from the DB, then redraw the selected-account list. */
   async function refreshTransactions(): Promise<void> {
     state.allTransactions = await deps.database.getTransactions();
     renderAccountTransactions();
   }
 
-  /**
-   * Select an account and show its detail view.
-   * Input: account id. Output: none. Side effects: nav/detail DOM.
-   */
+  /** Select an account and show its detail view. */
   function selectAccount(accountId: string): void {
     state.selectedAccountId = accountId;
     showView('accounts');

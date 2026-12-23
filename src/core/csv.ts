@@ -137,7 +137,9 @@ export function mapCsvRow(
       // A debit column always means money out, so force a negative sign.
       signedText = `-${cleanNumber(debit).replace(/^-/, '')}`;
     } else if (credit.length > 0 && parseCents(cleanNumber(credit)) !== 0) {
-      signedText = cleanNumber(credit);
+      // A credit column always means money in, so force a positive sign.
+      // Some exports include a minus; the column meaning wins over the sign.
+      signedText = cleanNumber(credit).replace(/^-/, '');
     }
   }
 

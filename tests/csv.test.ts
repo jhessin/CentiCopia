@@ -91,6 +91,68 @@ describe('mapCsvRow', () => {
     expect(incoming.amountCents).toBe(2000);
   });
 
+  it('treats debit as money out and credit as money in for bank exports', () => {
+    // Real export shape: separate Debit/Credit columns, bank-style dates.
+    const mapping: CsvColumn[] = [
+      'account',
+      'date',
+      'ignore',
+      'memo',
+      'debit',
+      'credit',
+      'status',
+      'ignore',
+    ];
+
+    const debitRow = mapCsvRow(
+      [
+        'XXXXXX2848',
+        '12/16/2026',
+        '',
+        'VILLAGE OF MULLE SALE',
+        '230.35',
+        '',
+        'Posted',
+        '328.81',
+      ],
+      mapping,
+      new Map(),
+    );
+    const creditRow = mapCsvRow(
+      [
+        'XXXXXX2848',
+        '12/15/2026',
+        '',
+        'NEB WORKFORCE UIPAYMENT ****1608',
+        '',
+        '395.00',
+        'Posted',
+        '578.46',
+      ],
+      mapping,
+      new Map(),
+    );
+
+    expect(debitRow.date).toBe('2026-12-16');
+    expect(debitRow.amountCents).toBe(23035);
+    expect(debitRow.direction).toBe(-1);
+    expect(csvRowKind(debitRow)).toBe('expense');
+
+    expect(creditRow.date).toBe('2026-12-15');
+    expect(creditRow.amountCents).toBe(39500);
+    expect(creditRow.direction).toBe(1);
+    expect(csvRowKind(creditRow)).toBe('income');
+
+    // Column meaning wins: a signed credit value is still money in.
+    const signedCredit = mapCsvRow(
+      ['XXXXXX2848', '12/15/2026', '', 'Refund', '', '-59.51', 'Posted', ''],
+      mapping,
+      new Map(),
+    );
+    expect(signedCredit.direction).toBe(1);
+    expect(signedCredit.amountCents).toBe(5951);
+  });
+
   it('normalizes common bank dates and currency amounts', () => {
     const row = mapCsvRow(
       ['3/4/2026', 'Checking', '($1,234.56)', '', '', 'Refund'],
