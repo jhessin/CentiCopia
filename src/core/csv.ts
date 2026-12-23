@@ -15,6 +15,7 @@ export const CSV_COLUMNS = [
   'amount',
   'debit',
   'credit',
+  'balance',
   'account',
   'transferAccount',
   'party',
@@ -37,6 +38,11 @@ export interface CsvRow {
   direction: -1 | 1;
   status: ImportStatus;
   memo: string | null;
+  /**
+   * Running/ending balance from a Balance column, when mapped.
+   * Used to calculate an opening balance; null when not provided.
+   */
+  balanceCents: number | null;
 }
 
 /** True when a mapped header should be used; ignored columns are skipped. */
@@ -94,6 +100,7 @@ export function mapCsvRow(
     amount: '',
     debit: '',
     credit: '',
+    balance: '',
     account: '',
     transferAccount: '',
     party: '',
@@ -148,6 +155,10 @@ export function mapCsvRow(
     throw new Error('Every row needs an amount that is not zero.');
   }
 
+  // Optional running balance (e.g. bank "Balance" column). Invalid/blank is null.
+  const balanceCents: number | null =
+    values.balance.length > 0 ? parseCents(cleanNumber(values.balance)) : null;
+
   const memo: string = values.memo;
   return {
     date,
@@ -161,6 +172,7 @@ export function mapCsvRow(
     direction: signedCents < 0 ? -1 : 1,
     status: normalizeStatus(values.status),
     memo: memo.length > 0 ? abbreviate(memo, 200) : null,
+    balanceCents,
   };
 }
 

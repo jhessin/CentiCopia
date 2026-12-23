@@ -61,6 +61,7 @@ describe('mapCsvRow', () => {
       direction: -1,
       status: 'posted',
       memo: 'Lunch',
+      balanceCents: null,
     });
     expect(csvRowKind(row)).toBe('expense');
   });
@@ -153,6 +154,35 @@ describe('mapCsvRow', () => {
     expect(signedCredit.amountCents).toBe(5951);
   });
 
+  it('reads an optional balance column for opening-balance calculation', () => {
+    const mapping: CsvColumn[] = [
+      'account',
+      'date',
+      'ignore',
+      'memo',
+      'debit',
+      'credit',
+      'status',
+      'balance',
+    ];
+    const row = mapCsvRow(
+      [
+        'XXXXXX2848',
+        '12/16/2026',
+        '',
+        'VILLAGE OF MULLE SALE',
+        '230.35',
+        '',
+        'Posted',
+        '328.81',
+      ],
+      mapping,
+      new Map(),
+    );
+
+    expect(row.balanceCents).toBe(32881);
+  });
+
   it('normalizes common bank dates and currency amounts', () => {
     const row = mapCsvRow(
       ['3/4/2026', 'Checking', '($1,234.56)', '', '', 'Refund'],
@@ -220,6 +250,7 @@ describe('csvDuplicateKey', () => {
       direction: -1 as const,
       status: 'posted' as const,
       memo: 'Coffee',
+      balanceCents: null,
     };
     const same = { ...base, accountName: 'checking' };
     const different = { ...base, memo: 'Tea' };

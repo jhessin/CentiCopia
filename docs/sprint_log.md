@@ -184,3 +184,54 @@ Import/Export
 ### Retro
 
 (to fill in after Jim's file-by-file review)
+
+---
+
+## CSV register and Balance-column import ✅ Built
+
+- **Dates:** 2026-12-23
+- **Goal:** make bank CSV exports import with correct signs, a banking-style
+  transaction list, and an opening balance derived from the Balance column.
+
+### Finished (committed on `main` as `e198643`)
+
+- **CSV debit/credit signs** — Debit always means money out (`-`) and credit
+  always means money in (`+`); column meaning wins over a signed value.
+  Regression test covers `example_data/AccountHistory.csv`-style rows.
+- **Banking-style transaction list** — account detail shows Date, Party,
+  Amount, and Running total, newest first. Running totals are computed
+  oldest-first and then reversed, with liability display handled by
+  `toDisplayBalance`.
+- **Local sample data** — `example_data/` is gitignored so Jim's real export
+  stays on his device.
+
+### Finished (uncommitted work in the working tree)
+
+- **Balance-column opening balance** — the CSV screen guesses and shows an
+  optional `balance` column; mapping it derives an opening balance for newly
+  created accounts so the final balance matches the bank's running balance.
+  Existing accounts keep their opening balance on merge; a zero opening adds
+  no entry. Chronological order uses adjacent balance agreement with date
+  order as a fallback, so same-day shuffled rows are handled.
+- New `src/db/csvOpeningBalance.ts` keeps `csvImportSupport.ts` under the
+  ~200-line cap; `docs/csv_import_spec.md` and `ARCHITECTURE.md` updated.
+
+### Verification actually run
+
+- `npm run format`, `npm run typecheck`, `npm test -- --run` (**14 files /
+  79 tests**), and `npm run build` green.
+- In-memory SQLite run on `example_data/AccountHistory.csv` (178 rows, 168
+  imported, 10 duplicate rows skipped): final account balance `32881` cents
+  matches the CSV's newest Balance `328.81`; opening was `369297` cents
+  because the skipped duplicate rows' net effect is absorbed by the opening.
+- Browser click-through of the new Balance mapping was not run.
+
+### Carried over / notes
+
+- Uncommitted changes are still in the working tree; commit/push only on Jim's
+  word (merging to `main` deploys).
+- `src/styles/main.css` is 575 lines and still outside the TypeScript cap.
+
+### Retro
+
+(to fill in)

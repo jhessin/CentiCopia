@@ -6,7 +6,9 @@ Turn the existing CSV screen from a preview-only tool into a real import tool:
 
 - Parse CSV files with quoted fields, escaped quotes, and blank lines.
 - Let the user map each CSV column to `date`, `amount`, `debit`, `credit`,
-  `account`, `transfer account`, `party`, `category`, `memo`, or `status`.
+  `balance`, `account`, `transfer account`, `party`, `category`, `memo`, or
+  `status`. Column guesses from common bank headings are starting defaults the
+  user can change.
 - Preview the first 20 parsed rows, including the transfer account.
 - Import all rows into the existing ledger as expense, income, or transfer
   transactions.
@@ -23,6 +25,9 @@ Turn the existing CSV screen from a preview-only tool into a real import tool:
   the user can confirm a renamed/new account.
 - Require a real date and amount for every row. Reject rows that cannot be
   mapped instead of creating partial transactions.
+- When a `Balance` column is mapped, derive an opening balance for accounts
+  created during the import so the account's final balance matches the bank's
+  running balance. Existing accounts are untouched.
 
 ## File list, with each file's one job
 
@@ -46,6 +51,9 @@ Turn the existing CSV screen from a preview-only tool into a real import tool:
   already too large.
 - `src/db/csvImportSupport.ts` — one job: resolves CSV names to account, party,
   and category IDs and builds ledger entries.
+- `src/db/csvOpeningBalance.ts` — one job: derives an opening balance from a
+  mapped Balance column and records its transaction. Split out because
+  `csvImportSupport.ts` reached the ~200-line cap.
 - `src/db/sqlite.worker.ts` — dispatches the CSV import command to
   `src/db/csvImport.ts`.
 - `docs/ARCHITECTURE.md` — records the new files and CSV data flow.
@@ -60,6 +68,7 @@ type CsvColumn =
   | 'amount'
   | 'debit'
   | 'credit'
+  | 'balance'
   | 'account'
   | 'transferAccount'
   | 'party'
@@ -76,14 +85,26 @@ interface CsvRow {
   amountCents: number; // positive; sign comes from direction
   status: 'planned' | 'pending' | 'posted';
   memo: string | null;
+  balanceCents: number | null; // optional running balance after this row
 }
 ```
 
 `amount` uses a leading `-` for money out and a positive value for money in.
 `debit`/`credit` columns are an alternative: debit means money out, credit
-means money in; parentheses mean negative. A row with both `account` and
-`transfer account` becomes a transfer. A row with only `account` becomes
-expense (negative amount) or income (positive amount).
+means money in; parentheses mean negative. The column meaning wins over any
+sign in the value. A row with both `account` and `transfer account` becomes a
+transfer. A row with only `account` becomes expense (negative amount) or
+income (positive amount).
+
+`balance` is optional. It holds the bank's balance after that row's
+transaction. For accounts created during the import, the opening balance is
+`balance - cumulativeSignedChange` over the imported rows in chronological
+order (including transfer legs). Chronological order is chosen by adjacent
+balance agreement, with date order as a fallback, so same-day rows still work.
+The opening transaction is dated at the earliest imported row. A zero opening
+creates no entry, and accounts that already exist keep their existing opening.
+Because skipped duplicates are not imported, the opening absorbs their net
+effect so the final balance still matches the CSV's newest Balance value.
 
 The worker receives already-parsed `CsvRow[]` plus the import mode and accepted
 account renames. It never parses text or touches the DOM.
@@ -96,7 +117,6 @@ SQLite worker protocol.
 
 ## Out of scope
 
-- Guessing column meanings automatically.
 - Editing individual parsed rows before import.
 - Undo after import (users should export a backup first).
 - Multi-currency CSV files.

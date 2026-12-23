@@ -54,8 +54,10 @@ lines. The two empty `.gitkeep` files are placeholders.
 - `src/ui/accounts.ts` (188) — account list cards, count, net worth, subtype
   guard, and `refreshAccounts`.
 - `src/ui/accountNav.ts` (76) — grouped sidebar account buttons.
-- `src/ui/accountDetail.ts` (143) — selected-account panel, account transaction
+- `src/ui/accountDetail.ts` (169) — selected-account panel, account transaction
   list, `refreshTransactions`, and account selection.
+- `src/ui/accountDetailRows.ts` (59) — pure signed-amount and running-total math
+  for the account's newest-first transaction list.
 - `src/ui/accountForm.ts` (121) — add-account submit, rename, hide/archive, and
   refresh actions.
 - `src/ui/transactionForm.ts` (142) — add/edit transaction dialog and submit.
@@ -76,10 +78,10 @@ lines. The two empty `.gitkeep` files are placeholders.
   actions; delegates DOM lookups and result wording.
 - `src/ui/csvDom.ts` (48) — typed lookups for the CSV screen's static controls.
 - `src/ui/csvImportMessages.ts` (32) — pure CSV result sentences; unit tested.
-- `src/ui/csvPreview.ts` (186) — CSV mapping controls, rename inputs, and row
+- `src/ui/csvPreview.ts` (193) — CSV mapping controls, rename inputs, and row
   table. Uses `createElement` + `textContent` (no lit, no innerHTML), so CSV
   text cannot inject HTML.
-- `src/styles/main.css` (545) — shared theme and responsive layout.
+- `src/styles/main.css` (575) — shared theme and responsive layout.
   Intentionally untouched by the split; it is pre-existing styling, not a
   JavaScript view file.
 
@@ -92,8 +94,8 @@ lines. The two empty `.gitkeep` files are placeholders.
 - `src/core/accounts.ts` (5), `src/core/categories.ts` (4) — account-name
   normalization and fixed default category IDs.
 - `src/core/ledger.ts` (125) — balanced double-entry drafts and balance math.
-- `src/core/csv.ts` (185) — map CSV columns to rows, normalize dates/amounts,
-  and build duplicate keys.
+- `src/core/csv.ts` (200) — map CSV columns (including an optional Balance
+  column) to rows, normalize dates/amounts, and build duplicate keys.
 - `src/core/csvParse.ts` (111) — split CSV text into cells, including quoted
   commas and newlines.
 
@@ -121,10 +123,14 @@ lines. The two empty `.gitkeep` files are placeholders.
 - `src/db/handlers/import.ts` (121) — JSON backup apply.
 - `src/db/handlers/csv.ts` (21) — CSV command adapter.
 - `src/db/handlers/reset.ts` (36) — reset command.
-- `src/db/csvImport.ts` (133) — apply CSV rows in one SQL transaction; replace
-  or merge, skipping duplicates.
-- `src/db/csvImportSupport.ts` (167) — resolve CSV names to IDs and build
+- `src/db/csvImport.ts` (155) — apply CSV rows in one SQL transaction; replace
+  or merge, skipping duplicates, then request opening balances for newly
+  created accounts.
+- `src/db/csvImportSupport.ts` (188) — resolve CSV names to IDs and build
   balanced ledger entries.
+- `src/db/csvOpeningBalance.ts` (165) — derive an opening balance from a mapped
+  Balance column and record its transaction; split out to keep
+  `csvImportSupport.ts` near the 200-line cap.
 - `src/db/account.mapper.ts` (64), `party.mapper.ts` (47),
   `category.mapper.ts` (30), `transaction.mapper.ts` (106) — validate and map
   raw SQL rows to app types.
@@ -134,6 +140,7 @@ lines. The two empty `.gitkeep` files are placeholders.
 - `database/schema.sql` — tables, constraints, and seeded system records.
 - `public/sw.js`, `public/manifest.webmanifest` — offline app shell.
 - `docs/DESIGN.md`, `docs/ledger_rules.md` — product and ledger decisions.
+- `docs/csv_import_spec.md` — CSV import spec, including Balance-column rules.
 - `docs/split_spec.md` — the approved spec for this refactor.
 - `docs/sprint_log.md` — what actually happened each iteration.
 
@@ -162,6 +169,12 @@ lines. The two empty `.gitkeep` files are placeholders.
    what will happen in words, not raw AND/OR or protocol names.
 8. **No behavior, schema, or format changes.** `formatVersion`, `user_version`,
    export JSON shape, ledger rules, and all existing wording were preserved.
+9. **Bank CSV sign and Balance rules.** Debit means money out and credit means
+   money in, even if a credit cell carries a minus sign. An optional `balance`
+   column gives the balance after each row; for accounts created by the import,
+   `csvOpeningBalance.ts` derives the opening from the actually imported rows
+   (including transfer legs) so the final balance matches the bank's newest
+   Balance value. Existing accounts keep their opening balance on merge.
 
 ## How to run
 
@@ -176,9 +189,8 @@ npm run format:check
 npm run build        # typecheck + production bundle
 ```
 
-Deployment is Cloudflare Pages, auto-deployed from GitHub `main`. The split
-lives on the local branch `refactor/split-ui-worker` until Jim's review;
-merging to `main` is publishing and must wait for his word.
+Deployment is Cloudflare Pages, auto-deployed from GitHub `main`. Merging to
+`main` publishes the app.
 
 ## Known limitations / deliberate non-goals
 
@@ -191,7 +203,10 @@ merging to `main` is publishing and must wait for his word.
   exercised in the browser; their pure helpers and DB paths have unit tests.
 - `src/ui/csvPreview.ts` is still hand-built DOM (safe `textContent`, no
   `unsafeHTML`). It was deliberately left as-is to protect CSV parsing behavior.
-- `src/styles/main.css` is 545 lines and unchanged; the ~200-line cap applies
-  to the TypeScript files this task split.
+- `src/styles/main.css` is 575 lines; the ~200-line cap applies to TypeScript
+  files, not stylesheets.
+- Balance-column import was verified with pure unit tests, in-memory SQLite
+  contract tests, and the local `example_data/AccountHistory.csv` sample; it
+  was not exercised in a browser.
 - Filter system, optional encryption, and other board cards remain unbuilt;
   this refactor did not add features.

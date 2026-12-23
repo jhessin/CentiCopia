@@ -5,6 +5,7 @@
  */
 
 import type { Database } from '@sqlite.org/sqlite-wasm';
+import { normalizeAccountName } from '../core/accounts';
 import {
   DEFAULT_EXPENSE_CATEGORY_ID,
   DEFAULT_INCOME_CATEGORY_ID,
@@ -17,8 +18,9 @@ import {
   isBalanced,
   OPENING_BALANCES_ACCOUNT_ID,
 } from '../core/ledger';
-import type { CsvImportResult } from './types';
+import { applyOpeningBalanceFromRows } from './csvOpeningBalance';
 import { rowEntries, type CsvImportCounters } from './csvImportSupport';
+import type { CsvImportResult } from './types';
 
 /** Delete user-created records while keeping protected system records. */
 function clearUserData(db: Database): void {
@@ -88,6 +90,12 @@ export function applyCsvImport(
   db.transaction((): void => {
     if (mode === 'replace') clearUserData(db);
 
+    // Track accounts created during this import so we can set an opening
+    // balance from a mapped Balance column (only for newly created accounts).
+    // Keep the rows actually imported (not duplicates) so the opening-balance
+    // math matches the inserted ledger entries, including transfer legs.
+    const createdAccounts: Map<string, string> = new Map();
+    const importedRows: CsvRow[] = [];
     const seen: Set<string> = storedDuplicateKeys(db);
     for (const row of rows) {
       const key: string = csvDuplicateKey(row);
@@ -97,19 +105,26 @@ export function applyCsvImport(
       }
       seen.add(key);
 
-      const { partyId, entries } = rowEntries(db, row, counters);
-      if (!isBalanced(entries.map((entry) => entry.amountCents))) {
+      const resolved = rowEntries(db, row, counters);
+      if (!isBalanced(resolved.entries.map((entry) => entry.amountCents))) {
         throw new Error('CSV produced an unbalanced transaction.');
       }
+      if (resolved.accountCreated) {
+        createdAccounts.set(
+          normalizeAccountName(row.accountName).toLowerCase(),
+          resolved.accountId,
+        );
+      }
+      importedRows.push(row);
 
       const transactionId: string = crypto.randomUUID();
       db.exec({
         sql: `INSERT INTO transactions (id, occurred_on, status, memo, party_id)
               VALUES (?, ?, ?, ?, ?)`,
-        bind: [transactionId, row.date, row.status, row.memo, partyId],
+        bind: [transactionId, row.date, row.status, row.memo, resolved.partyId],
       });
 
-      for (const entry of entries) {
+      for (const entry of resolved.entries) {
         db.exec({
           sql: `INSERT INTO entries
                   (id, transaction_id, account_id, amount_cents, budget_id, category_id)
@@ -126,6 +141,12 @@ export function applyCsvImport(
       }
 
       counters.imported += 1;
+    }
+
+    // After rows are inserted, compute opening balances from the Balance column
+    // for accounts that were created by this import.
+    for (const [name, accountId] of createdAccounts) {
+      applyOpeningBalanceFromRows(db, accountId, name, importedRows);
     }
   });
 

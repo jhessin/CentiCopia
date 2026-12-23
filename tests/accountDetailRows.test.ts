@@ -82,32 +82,62 @@ describe('signedAmountForAccount', () => {
 
 describe('buildTransactionRows', () => {
   it('accumulates a running total in list order', () => {
-    const rows = buildTransactionRows(account, [
-      tx({
-        id: 't1',
-        kind: 'income',
-        amountCents: 10000,
-        occurredOn: '2026-01-01',
-        partyName: 'Employer',
-      }),
-      tx({
-        id: 't2',
-        kind: 'expense',
-        amountCents: 2500,
-        occurredOn: '2026-01-02',
-        partyName: 'Store',
-      }),
-      tx({
-        id: 't3',
-        kind: 'expense',
-        amountCents: 1000,
-        occurredOn: '2026-01-03',
-        partyName: 'Cafe',
-      }),
-    ]);
+    // Projected balance matches the net of visible transactions (no opening).
+    const rows = buildTransactionRows(
+      { ...account, projectedBalanceCents: 6500 },
+      [
+        tx({
+          id: 't1',
+          kind: 'income',
+          amountCents: 10000,
+          occurredOn: '2026-01-01',
+          partyName: 'Employer',
+        }),
+        tx({
+          id: 't2',
+          kind: 'expense',
+          amountCents: 2500,
+          occurredOn: '2026-01-02',
+          partyName: 'Store',
+        }),
+        tx({
+          id: 't3',
+          kind: 'expense',
+          amountCents: 1000,
+          occurredOn: '2026-01-03',
+          partyName: 'Cafe',
+        }),
+      ],
+    );
 
     expect(rows.map((r) => r.runningTotalCents)).toEqual([10000, 7500, 6500]);
     expect(rows[1].transaction.partyName).toBe('Store');
+  });
+
+  it('includes hidden opening balance so the final total matches account balance', () => {
+    // Opening balance is 15000 but hidden from the list; visible net is -2500.
+    // Projected balance (from DB) is 12500, which the final row must match.
+    const rows = buildTransactionRows(
+      { ...account, projectedBalanceCents: 12500 },
+      [
+        tx({
+          id: 't2',
+          kind: 'expense',
+          amountCents: 2000,
+          occurredOn: '2026-01-02',
+          partyName: 'Gas',
+        }),
+        tx({
+          id: 't3',
+          kind: 'expense',
+          amountCents: 500,
+          occurredOn: '2026-01-03',
+          partyName: 'Coffee',
+        }),
+      ],
+    );
+
+    expect(rows.map((r) => r.runningTotalCents)).toEqual([13000, 12500]);
   });
 
   it('flips running total for liability display (amount owed)', () => {
@@ -117,6 +147,8 @@ describe('buildTransactionRows', () => {
       type: 'liability',
       subtype: 'credit_card',
       name: 'Card',
+      // Raw net is -3000 (owed 3000); liability display stores 3000.
+      projectedBalanceCents: 3000,
     };
     const rows = buildTransactionRows(card, [
       tx({

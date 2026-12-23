@@ -21,6 +21,8 @@ export function guessColumn(header: string): CsvColumn {
   if (name.includes('date')) return 'date';
   if (name.includes('debit')) return 'debit';
   if (name.includes('credit')) return 'credit';
+  if (name.includes('balance') || name.includes('running total'))
+    return 'balance';
   if (name.includes('amount')) return 'amount';
   if (name.includes('account')) return 'account';
   if (name.includes('party') || name.includes('payee')) return 'party';
@@ -63,7 +65,9 @@ export function renderMapping(
       const option: HTMLOptionElement = document.createElement('option');
       option.value = column;
       option.textContent =
-        column === 'transferAccount' ? 'Transfer account' : column;
+        column === 'transferAccount'
+          ? 'Transfer account'
+          : column.charAt(0).toUpperCase() + column.slice(1);
       select.append(option);
     }
     select.value = guessColumn(header);
@@ -163,6 +167,7 @@ export function renderTable(
     'Party',
     'Category',
     'Amount',
+    'Balance',
     'Status',
     'Memo',
   ];
@@ -176,6 +181,7 @@ export function renderTable(
       row.partyName ?? '',
       row.categoryName ?? '',
       `${(row.amountCents / 100).toFixed(2)} ${row.direction < 0 ? 'out' : 'in'}`,
+      row.balanceCents === null ? '' : (row.balanceCents / 100).toFixed(2),
       row.status,
       row.memo ?? '',
     ];

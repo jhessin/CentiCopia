@@ -1,7 +1,7 @@
 /**
  * Name resolution and entry building for CSV imports. Input is one typed CSV
- * row plus the open database; output is the party id and balanced entry drafts
- * ready to insert. SQL and ledger rules stay in this one file.
+ * row plus the open database; output is the resolved account/party ids and
+ * balanced entry drafts ready to insert. SQL and ledger rules stay here.
  */
 
 import type { Database } from '@sqlite.org/sqlite-wasm';
@@ -30,12 +30,18 @@ const SYSTEM_ACCOUNT_IDS: ReadonlySet<string> = new Set([
   OPENING_BALANCES_ACCOUNT_ID,
 ]);
 
+/** Result of resolving an account name for import. */
+export interface EnsuredAccount {
+  id: string;
+  created: boolean;
+}
+
 /** Reuse an active account by exact name, or create a plain asset account. */
-export function ensureAccountId(
+export function ensureAccount(
   db: Database,
   requested: string,
   counters: CsvImportCounters,
-): string {
+): EnsuredAccount {
   const name: string = normalizeName('Account', requested);
   const existing: unknown = db.selectValue(
     'SELECT id FROM accounts WHERE lower(trim(name)) = lower(trim(?)) AND is_archived = 0',
@@ -46,7 +52,7 @@ export function ensureAccountId(
     if (SYSTEM_ACCOUNT_IDS.has(existing)) {
       throw new Error(`"${name}" is a reserved system account.`);
     }
-    return existing;
+    return { id: existing, created: false };
   }
 
   const id: string = crypto.randomUUID();
@@ -56,7 +62,7 @@ export function ensureAccountId(
     bind: [id, name],
   });
   counters.accountsCreated += 1;
-  return id;
+  return { id, created: true };
 }
 
 /** Reuse a party by exact name or add it. CSV imports only need the name. */
@@ -117,7 +123,12 @@ export function rowEntries(
   db: Database,
   row: CsvRow,
   counters: CsvImportCounters,
-): { partyId: string | null; entries: EntryDraft[] } {
+): {
+  partyId: string | null;
+  entries: EntryDraft[];
+  accountId: string;
+  accountCreated: boolean;
+} {
   if (!isIsoDate(row.date)) throw new Error('CSV rows need a valid date.');
   if (!Number.isSafeInteger(row.amountCents) || row.amountCents <= 0) {
     throw new Error('CSV rows need a positive whole-cent amount.');
@@ -133,17 +144,19 @@ export function rowEntries(
     throw new Error('CSV rows have an invalid status.');
   }
 
-  const accountId: string = ensureAccountId(db, row.accountName, counters);
+  const account = ensureAccount(db, row.accountName, counters);
 
   if (row.transferAccountName !== null) {
-    const destinationId: string = ensureAccountId(
+    const destinationId: string = ensureAccount(
       db,
       row.transferAccountName,
       counters,
-    );
+    ).id;
     return {
       partyId: null,
-      entries: buildTransferEntries(accountId, destinationId, row.amountCents),
+      entries: buildTransferEntries(account.id, destinationId, row.amountCents),
+      accountId: account.id,
+      accountCreated: account.created,
     };
   }
 
@@ -162,6 +175,13 @@ export function rowEntries(
 
   return {
     partyId,
-    entries: buildCashflowEntries(kind, accountId, row.amountCents, categoryId),
+    entries: buildCashflowEntries(
+      kind,
+      account.id,
+      row.amountCents,
+      categoryId,
+    ),
+    accountId: account.id,
+    accountCreated: account.created,
   };
 }

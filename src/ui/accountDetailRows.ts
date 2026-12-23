@@ -40,13 +40,27 @@ export function signedAmountForAccount(
  * Build display rows with a running total for the selected account.
  * The list is sorted oldest-first by the caller; the running total accumulates
  * in that same order so each line shows the balance after that transaction.
+ *
+ * The starting balance comes from the account's projected balance minus the sum
+ * of the visible transactions. That keeps totals correct when an opening-balance
+ * transaction exists in the ledger but is not shown in the list.
  * Liabilities are flipped to the "amount owed" display convention.
  */
 export function buildTransactionRows(
   account: Account,
   transactions: readonly TransactionSummary[],
 ): TransactionRow[] {
-  let runningRawCents = 0;
+  const visibleTotalRaw = transactions.reduce(
+    (sum, transaction) => sum + signedAmountForAccount(transaction, account.id),
+    0,
+  );
+  // projectedBalanceCents is display-converted; flip liabilities back to raw.
+  const projectedRaw =
+    account.type === 'liability'
+      ? -account.projectedBalanceCents
+      : account.projectedBalanceCents;
+  let runningRawCents = projectedRaw - visibleTotalRaw;
+
   return transactions.map((transaction: TransactionSummary): TransactionRow => {
     runningRawCents += signedAmountForAccount(transaction, account.id);
     return {
