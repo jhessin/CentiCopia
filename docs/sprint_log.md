@@ -228,9 +228,46 @@ Import/Export
 
 ### Carried over / notes
 
-- Uncommitted changes are still in the working tree; commit/push only on Jim's
-  word (merging to `main` deploys).
+- Committed and pushed on `main` as `c8248ab` after the running-total follow-up.
 - `src/styles/main.css` is 575 lines and still outside the TypeScript cap.
+
+### Retro
+
+(to fill in)
+
+---
+
+## Per-page HTML files ✅ Built
+
+- **Dates:** 2026-12-23
+- **Goal:** break apart `index.html` so each page is loaded from a separate
+  file (Accounts, Manage Parties, Manage Categories, Import/Export).
+
+### Finished
+
+- Spec approved in `docs/pages_spec.md`: HTML fragments loaded into one shell
+  rather than separate URL documents, preserving shared state and the SQLite
+  worker.
+- `index.html` reduced to the shell (header, nav, `#page-container`, transaction
+  dialog, footer). The four `#view-*` sections moved verbatim into
+  `public/pages/{accounts,parties,categories,import}.html`.
+- `src/ui/pageLoader.ts` fetches and mounts the fragments; `src/main.ts` loads
+  them before dynamically importing `src/ui/setup.ts` (the former
+  `main.ts` wiring) because `dom.ts` looks up elements at import time.
+- `public/sw.js` precaches the fragments under `centicopia-v4`.
+- `tests/pageFiles.test.ts` guards fragment roots, unique IDs, label targets,
+  and service-worker precaching.
+
+### Verification actually run
+
+- `npm run format`, `npm run typecheck`, `npm test -- --run` (**15 files /
+  84 tests**), and `npm run build` green; `dist/pages/*.html` and the updated
+  `dist/sw.js` confirmed.
+- Headless Chrome/CDP smoke run on `npm run preview`: all four page fragments
+  mounted, status reached `Local database connected.`, each nav tab showed
+  exactly its own view, and there were no console errors. Offline reload after
+  service-worker install also loaded all four cached fragments and connected
+  to the local database.
 
 ### Retro
 

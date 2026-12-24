@@ -1,0 +1,93 @@
+<!-- Accounts page: add-account form, account list, and selected account detail. Loaded into #page-container by src/ui/pageLoader.ts. -->
+<div class="dashboard" id="view-accounts">
+  <section class="panel" aria-labelledby="add-title">
+    <h2 id="add-title">Add Account</h2>
+
+    <form id="account-form">
+      <label for="account-name"> Account Name </label>
+      <input
+        id="account-name"
+        name="name"
+        type="text"
+        maxlength="100"
+        placeholder="e.g. Main Checking"
+        autocomplete="off"
+        required
+      />
+
+      <label for="account-type"> Account Type </label>
+      <select id="account-type" name="type">
+        <option value="checking">Checking</option>
+        <option value="savings">Savings</option>
+        <option value="cash">Cash</option>
+        <option value="gift_card">Gift Card</option>
+        <option value="credit_card">Credit Card</option>
+        <option value="loan">Loan</option>
+        <option value="other">Other</option>
+      </select>
+      <label for="opening-balance">Opening Balance (optional)</label>
+      <input
+        id="opening-balance"
+        name="openingBalance"
+        type="text"
+        inputmode="decimal"
+        placeholder="0.00"
+        autocomplete="off"
+      />
+
+      <label for="opening-date">Opening Date</label>
+      <input id="opening-date" name="openingDate" type="date" required />
+
+      <button id="add-button" type="submit" disabled>Add Account</button>
+    </form>
+  </section>
+
+  <section class="panel" id="accounts-panel" aria-labelledby="accounts-title">
+    <div class="section-heading">
+      <h2 id="accounts-title">Accounts</h2>
+      <button
+        id="refresh-button"
+        type="button"
+        class="secondary-button"
+        disabled
+      >
+        Refresh
+      </button>
+    </div>
+
+    <p id="account-count">Loading accounts...</p>
+    <div class="checkbox-group">
+      <label class="checkbox-label">
+        <input id="show-inactive" type="checkbox" />
+        Show hidden
+      </label>
+      <label class="checkbox-label">
+        <input id="show-archived" type="checkbox" />
+        Show archived
+      </label>
+      <label class="checkbox-label">
+        <input id="show-admin" type="checkbox" />
+        Show Administrative Accounts
+      </label>
+    </div>
+    <p id="net-worth" class="net-worth"></p>
+    <ul id="account-list" class="account-list"></ul>
+  </section>
+
+  <section
+    class="panel"
+    id="account-detail-panel"
+    aria-labelledby="account-detail-title"
+    hidden
+  >
+    <div class="section-heading">
+      <h2 id="account-detail-title"></h2>
+      <button id="new-transaction-button" type="button" disabled>
+        New Transaction
+      </button>
+    </div>
+    <p id="account-detail-balance"></p>
+    <p id="account-transaction-count">No account selected.</p>
+    <ul id="account-transaction-list" class="account-list"></ul>
+  </section>
+</div>

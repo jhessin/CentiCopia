@@ -1,7 +1,11 @@
-const CACHE_NAME = 'centicopia-v3';
+const CACHE_NAME = 'centicopia-v4';
 const BUILT_ASSETS = []; // replaced at build
 const APP_SHELL = [
   '/',
+  '/pages/accounts.html',
+  '/pages/parties.html',
+  '/pages/categories.html',
+  '/pages/import.html',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',

@@ -1,6 +1,7 @@
 /**
- * DOM lookups for static elements in index.html. Input: none. Output: typed
- * element references used by UI modules. Throws early if markup is missing.
+ * DOM lookups for static elements in index.html and public/pages/*.html.
+ * Input: none. Output: typed element references used by UI modules. Throws
+ * early if markup is missing.
  */
 /**
  * Look up one required static element by selector.

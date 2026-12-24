@@ -11,8 +11,9 @@ database.
 ## Data flow
 
 ```text
-index.html (static shell)
-  -> src/main.ts (bootstrap and cross-view wiring)
+index.html (static shell: header, nav, dialog, footer)
+  -> src/main.ts (mount public/pages/*.html fragments, then start setup)
+  -> src/ui/setup.ts (bootstrap and cross-view wiring)
   -> src/ui/* (lit-html templates for dynamic lists, textContent for status)
   -> src/ui/state.ts (in-memory copies of DB data and selection/editing ids)
   -> src/db/client.ts + src/db/clientBase.ts (typed worker requests)
@@ -38,15 +39,20 @@ lines. The two empty `.gitkeep` files are placeholders.
 
 ### Entry and UI
 
-- `src/main.ts` (115) — bootstrap only: create the client, initialize theme and
-  menu, register view handles, set up the CSV screen, and load initial data.
+- `src/main.ts` (37) — entry point: register the service worker, load page
+  fragments, and dynamically import `src/ui/setup.ts` once the DOM exists.
+- `src/ui/pageLoader.ts` (42) — fetch the four `/pages/*.html` fragments and
+  mount them into `#page-container` in nav order.
+- `src/ui/setup.ts` (119) — bootstrap and cross-view wiring: create the client,
+  initialize theme and menu, register view handles, set up the CSV screen, and
+  load initial data.
 - `src/ui/types.ts` (59) — `ViewDeps`, `ViewHandles`, and `UiActions` types; no
-  runtime behavior. `main.ts` fills one shared `views` object after setup so
+  runtime behavior. `setup.ts` fills one shared `views` object after setup so
   view modules never import each other.
 - `src/ui/state.ts` (139) — shared data snapshot, selection/editing ids, and
   `setBusy` / `setStatus` / `runAction` / `setCsvBusy` helpers.
-- `src/ui/dom.ts` (187) — typed lookups of the static elements in
-  `index.html`, grouped by panel.
+- `src/ui/dom.ts` (188) — typed lookups of the static elements in `index.html`
+  and `public/pages/*.html`, grouped by panel.
 - `src/ui/theme.ts` (42) — theme cookie, apply-on-load, and toggle wiring.
 - `src/ui/views.ts` (49) — view-tab switching and the mobile menu toggle.
 - `src/ui/helpers.ts` (41) — local date, typed-amount formatting, and account
@@ -137,11 +143,17 @@ lines. The two empty `.gitkeep` files are placeholders.
 
 ### Storage and documents
 
+- `index.html` (190) — static shell only: header, nav, `#page-container`,
+  transaction dialog, and footer.
+- `public/pages/accounts.html`, `parties.html`, `categories.html`,
+  `import.html` — one HTML fragment per view, loaded by `pageLoader.ts`.
 - `database/schema.sql` — tables, constraints, and seeded system records.
-- `public/sw.js`, `public/manifest.webmanifest` — offline app shell.
+- `public/sw.js`, `public/manifest.webmanifest` — offline app shell; `sw.js`
+  precaches all four page fragments (`centicopia-v4`).
 - `docs/DESIGN.md`, `docs/ledger_rules.md` — product and ledger decisions.
 - `docs/csv_import_spec.md` — CSV import spec, including Balance-column rules.
-- `docs/split_spec.md` — the approved spec for this refactor.
+- `docs/pages_spec.md` — the approved spec for splitting `index.html` by page.
+- `docs/split_spec.md` — the approved spec for the TypeScript split refactor.
 - `docs/sprint_log.md` — what actually happened each iteration.
 
 ## Key decisions and why
@@ -175,6 +187,12 @@ lines. The two empty `.gitkeep` files are placeholders.
    `csvOpeningBalance.ts` derives the opening from the actually imported rows
    (including transfer legs) so the final balance matches the bank's newest
    Balance value. Existing accounts keep their opening balance on merge.
+10. **Per-page HTML fragments, one shared app.** Each view's static markup
+    lives in `public/pages/*.html` and is mounted before `setup.ts` wires the
+    UI. This makes `index.html` small and each screen readable on its own
+    without reloading the page or duplicating shared state and the SQLite
+    worker. `dom.ts` looks up elements at import time, so `main.ts` loads the
+    fragments before dynamically importing `setup.ts`.
 
 ## How to run
 
@@ -208,5 +226,11 @@ Deployment is Cloudflare Pages, auto-deployed from GitHub `main`. Merging to
 - Balance-column import was verified with pure unit tests, in-memory SQLite
   contract tests, and the local `example_data/AccountHistory.csv` sample; it
   was not exercised in a browser.
+- The per-page HTML split was verified by the headless Chrome/CDP smoke run
+  described above, including offline reload with the `centicopia-v4` cache.
+- Per-page HTML files are mounted as fragments into one shell at startup, not
+  separate URL documents; there is no page reload when switching sections.
+  All four fragments are fetched in parallel before wiring so `dom.ts` can look
+  up static elements once.
 - Filter system, optional encryption, and other board cards remain unbuilt;
   this refactor did not add features.

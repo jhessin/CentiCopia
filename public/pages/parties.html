@@ -1,0 +1,72 @@
+<!-- Parties page: add and edit party forms plus the party list. Loaded into #page-container by src/ui/pageLoader.ts. -->
+<div id="view-parties" class="dashboard" hidden>
+  <section class="panel" aria-labelledby="add-party-title">
+    <h2 id="add-party-title">Add Party</h2>
+    <p class="panel-description">
+      A party is a person or organization money comes from or goes to — an
+      employer, a shop, or a family member. Add one with just a name; you can
+      add contact details later.
+    </p>
+    <form id="party-form">
+      <label for="party-name">Party Name</label>
+      <input id="party-name" name="name" type="text" maxlength="100" required />
+      <button id="add-party-button" type="submit" disabled>Add Party</button>
+    </form>
+  </section>
+
+  <section
+    class="panel"
+    id="party-editor-panel"
+    aria-labelledby="party-editor-title"
+    hidden
+  >
+    <div class="section-heading">
+      <h2 id="party-editor-title">Edit Party</h2>
+      <button id="cancel-party-edit" type="button" class="secondary-button">
+        Cancel
+      </button>
+    </div>
+    <p id="party-editor-name" class="panel-description"></p>
+    <form id="party-edit-form">
+      <label for="edit-party-name">Party Name</label>
+      <input
+        id="edit-party-name"
+        name="name"
+        type="text"
+        maxlength="100"
+        required
+      />
+      <label for="edit-party-phone">Phone (optional)</label>
+      <input id="edit-party-phone" name="phone" type="tel" />
+      <label for="edit-party-email">Email (optional)</label>
+      <input id="edit-party-email" name="email" type="email" />
+      <label for="edit-party-address-line1">Address Line 1 (optional)</label>
+      <input id="edit-party-address-line1" name="addressLine1" type="text" />
+      <label for="edit-party-address-line2">Address Line 2 (optional)</label>
+      <input id="edit-party-address-line2" name="addressLine2" type="text" />
+      <label for="edit-party-city">City (optional)</label>
+      <input id="edit-party-city" name="city" type="text" />
+      <label for="edit-party-state">State (optional)</label>
+      <input id="edit-party-state" name="state" type="text" />
+      <label for="edit-party-zip">ZIP (optional)</label>
+      <input id="edit-party-zip" name="zip" type="text" />
+      <button id="save-party-button" type="submit" disabled>Save Party</button>
+    </form>
+  </section>
+
+  <section class="panel" aria-labelledby="parties-title">
+    <div class="section-heading">
+      <h2 id="parties-title">Parties</h2>
+      <button
+        id="refresh-parties-button"
+        type="button"
+        class="secondary-button"
+        disabled
+      >
+        Refresh
+      </button>
+    </div>
+    <p id="party-count">Loading parties...</p>
+    <ul id="party-list" class="account-list"></ul>
+  </section>
+</div>

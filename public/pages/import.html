@@ -1,0 +1,98 @@
+<!-- Import/Export page: backup export and import, plus CSV import. Loaded into #page-container by src/ui/pageLoader.ts. -->
+<div id="view-import" class="dashboard" hidden>
+  <section class="panel" aria-labelledby="import-title">
+    <h2 id="import-title">Import / Export</h2>
+    <p class="panel-description">Back up your data or restore from a file.</p>
+    <div
+      style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center"
+    >
+      <button id="export-button" type="button" class="secondary-button">
+        Export data
+      </button>
+    </div>
+    <p id="export-status" class="panel-description"></p>
+    <hr class="nav-divider" />
+    <h3 class="import-heading">Import from backup</h3>
+    <p class="panel-description">
+      Choose a CentiCopia export (.json). You’ll review a preview before
+      anything changes.
+    </p>
+    <div
+      style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center"
+    >
+      <input id="import-file" type="file" accept=".json,application/json" />
+      <button id="import-button" type="button" class="secondary-button">
+        Preview import
+      </button>
+      <button
+        id="confirm-import-button"
+        type="button"
+        class="secondary-button"
+        disabled
+      >
+        Confirm import
+      </button>
+    </div>
+    <p id="import-status" class="panel-description"></p>
+    <hr class="nav-divider" />
+    <h3 class="import-heading">Import from CSV</h3>
+    <p class="panel-description">
+      Choose a CSV file, then map its columns. Map a “Transfer account” column
+      when a row moves money between two of your accounts; those rows are
+      imported as transfers. Accounts, parties, and categories are matched by
+      name, so existing ones are reused.
+    </p>
+    <div style="margin-top: 0.75rem">
+      <label
+        for="csv-import-mode"
+        class="panel-description"
+        style="display: block; margin-bottom: 0.25rem"
+        >Import mode</label
+      >
+      <select id="csv-import-mode">
+        <option value="replace" selected>Replace (current behavior)</option>
+        <option value="merge">Merge (keep current data)</option>
+      </select>
+    </div>
+    <div
+      style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center"
+    >
+      <input id="csv-import-file" type="file" accept=".csv,text/csv" />
+      <button id="csv-preview-button" type="button" class="secondary-button">
+        Preview CSV
+      </button>
+    </div>
+    <p id="csv-import-status" class="panel-description"></p>
+    <div id="csv-column-preview" class="panel-description"></div>
+    <div id="csv-mapping-area" hidden></div>
+    <div id="csv-account-renames" class="panel-description"></div>
+    <div id="csv-target-account" class="panel-description"></div>
+    <div
+      style="
+        margin-top: 0.75rem;
+        display: flex;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        align-items: center;
+      "
+    >
+      <button
+        id="csv-apply-preview-button"
+        type="button"
+        class="secondary-button"
+        disabled
+      >
+        Apply CSV preview
+      </button>
+      <button
+        id="csv-commit-button"
+        type="button"
+        class="secondary-button"
+        disabled
+      >
+        Import CSV
+      </button>
+    </div>
+    <div id="csv-rows-preview" class="panel-description"></div>
+  </section>
+</div>

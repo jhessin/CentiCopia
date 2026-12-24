@@ -1,5 +1,5 @@
 /**
- * Static DOM lookups for the CSV screen. Input: index.html. Output: typed
+ * Static DOM lookups for the CSV screen. Input: public/pages/import.html. Output: typed
  * element references used by csvImport.ts. Depends only on the standard DOM;
  * this file does not hold import state or wire listeners.
  */
