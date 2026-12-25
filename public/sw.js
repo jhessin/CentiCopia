@@ -1,4 +1,4 @@
-const CACHE_NAME = 'centicopia-v4';
+const CACHE_NAME = 'centicopia-v6';
 const BUILT_ASSETS = []; // replaced at build
 const APP_SHELL = [
   '/',
@@ -41,6 +41,31 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(fetch(request).catch(() => caches.match('/')));
+    return;
+  }
+
+  // Page fragments hold DOM ids that the JS looks up at startup, so a stale
+  // cached fragment can break the whole app. Fetch them fresh when online and
+  // fall back to the cache only offline.
+  if (new URL(request.url).pathname.startsWith('/pages/')) {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (!response.redirected) {
+            caches
+              .open(CACHE_NAME)
+              .then((cache) => cache.put(request, response.clone()));
+          }
+          return response;
+        })
+        .catch(async () => {
+          const cached = await caches.match(request);
+          if (cached) return cached;
+          // Precache entries have no query string; match those too offline.
+          const pathname = new URL(request.url).pathname;
+          return caches.match(pathname);
+        }),
+    );
     return;
   }
 

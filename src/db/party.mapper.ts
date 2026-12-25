@@ -12,10 +12,12 @@ export interface PartyRow {
   created_at: string;
 }
 
-export function mapParty(row: PartyRow): Party {
+/** Map one SQL party row to a Party; aliases are supplied by the caller. */
+export function mapParty(row: PartyRow, aliases: string[] = []): Party {
   return {
     id: row.id,
     name: row.name,
+    aliases,
     phone: row.phone,
     email: row.email,
     addressLine1: row.address_line1,

@@ -1,17 +1,13 @@
 /**
  * DOM lookups for static elements in index.html and public/pages/*.html.
  * Input: none. Output: typed element references used by UI modules. Throws
- * early if markup is missing.
+ * early if markup is missing. Party page lookups live in partyDom.ts and are
+ * re-exported here so existing imports keep one entry point.
  */
-/**
- * Look up one required static element by selector.
- * Input: CSS selector. Output: typed element. Throws when markup is missing.
- */
-export function getElement<T extends Element>(selector: string): T {
-  const element: T | null = document.querySelector<T>(selector);
-  if (element === null) throw new Error(`Missing UI element: ${selector}`);
-  return element;
-}
+
+import { getElement } from './getElement';
+
+export * from './partyDom';
 
 export const form = getElement<HTMLFormElement>('#account-form');
 export const nameInput = getElement<HTMLInputElement>('#account-name');
@@ -102,41 +98,6 @@ export const transactionDialog = getElement<HTMLDialogElement>(
 export const closeTransactionDialogButton = getElement<HTMLButtonElement>(
   '#close-transaction-dialog',
 );
-export const partyForm = getElement<HTMLFormElement>('#party-form');
-export const partyNameInput = getElement<HTMLInputElement>('#party-name');
-export const addPartyButton =
-  getElement<HTMLButtonElement>('#add-party-button');
-export const refreshPartiesButton = getElement<HTMLButtonElement>(
-  '#refresh-parties-button',
-);
-export const partyList = getElement<HTMLUListElement>('#party-list');
-export const partyCount = getElement<HTMLParagraphElement>('#party-count');
-export const partyEditorPanel = getElement<HTMLElement>('#party-editor-panel');
-export const partyEditorName =
-  getElement<HTMLParagraphElement>('#party-editor-name');
-export const partyEditForm = getElement<HTMLFormElement>('#party-edit-form');
-export const editPartyNameInput =
-  getElement<HTMLInputElement>('#edit-party-name');
-export const editPartyPhoneInput =
-  getElement<HTMLInputElement>('#edit-party-phone');
-export const editPartyEmailInput =
-  getElement<HTMLInputElement>('#edit-party-email');
-export const editPartyAddressLine1Input = getElement<HTMLInputElement>(
-  '#edit-party-address-line1',
-);
-export const editPartyAddressLine2Input = getElement<HTMLInputElement>(
-  '#edit-party-address-line2',
-);
-export const editPartyCityInput =
-  getElement<HTMLInputElement>('#edit-party-city');
-export const editPartyStateInput =
-  getElement<HTMLInputElement>('#edit-party-state');
-export const editPartyZipInput =
-  getElement<HTMLInputElement>('#edit-party-zip');
-export const savePartyButton =
-  getElement<HTMLButtonElement>('#save-party-button');
-export const cancelPartyEditButton =
-  getElement<HTMLButtonElement>('#cancel-party-edit');
 export const menuToggle = getElement<HTMLButtonElement>('#menu-toggle');
 export const viewMenu = getElement<HTMLElement>('#view-menu');
 export const themeToggle = getElement<HTMLButtonElement>('#theme-toggle');

@@ -19,7 +19,7 @@ import {
   insertTransaction,
   insertTransactionRow,
   transactionEntries,
-  transactionPartyId,
+  transactionParty,
   validateTransactionInput,
 } from '../transactions';
 
@@ -63,12 +63,12 @@ export function handleUpdateTransaction(
       bind: [input.id],
     });
     db.exec({ sql: 'DELETE FROM transactions WHERE id = ?', bind: [input.id] });
-    const partyId: string | null = transactionPartyId(db, input);
+    const party = transactionParty(db, input);
     const entries = transactionEntries(db, input);
     if (!isBalanced(entries.map((entry) => entry.amountCents))) {
       throw new Error('Transaction entries are not balanced.');
     }
-    insertTransactionRow(db, input.id, input, partyId);
+    insertTransactionRow(db, input.id, input, party);
     for (const entry of entries) insertEntry(db, input.id, entry);
   });
 

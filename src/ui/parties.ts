@@ -5,9 +5,10 @@
  */
 
 import { html, render } from 'lit-html';
-import { findExactName, findNearName } from '../core/names';
 import type { Party } from '../db/types';
 import * as dom from './dom';
+import { setupPartyAliasEditor } from './partyAliasEditor';
+import { partyNamesAreAvailable } from './partyNameCheck';
 import { state } from './state';
 import type { ViewDeps, ViewHandles } from './types';
 
@@ -22,12 +23,15 @@ export type PartiesView = Pick<
  * Input: shared UI dependencies. Output: render/refresh/close handles.
  */
 export function setupParties(deps: ViewDeps): PartiesView {
+  const aliasEditor = setupPartyAliasEditor(deps);
+
   /**
    * Populate the editor from a party and reveal it.
    * Input: party to edit. Output: none. Side effect: editor DOM.
    */
   function openPartyEditor(party: Party): void {
     state.editingPartyId = party.id;
+    aliasEditor.setAliases(party.aliases);
     dom.partyEditorName.textContent = `Editing ${party.name}`;
     dom.editPartyNameInput.value = party.name;
     dom.editPartyPhoneInput.value = party.phone ?? '';
@@ -46,6 +50,7 @@ export function setupParties(deps: ViewDeps): PartiesView {
    */
   function closePartyEditor(): void {
     state.editingPartyId = null;
+    aliasEditor.clear();
     dom.partyEditorPanel.hidden = true;
     dom.partyEditForm.reset();
   }
@@ -107,35 +112,6 @@ export function setupParties(deps: ViewDeps): PartiesView {
   }
 
   /**
-   * Check exact and near-duplicate party names before a create or update.
-   * Inputs: candidate name and optional id to exclude. Output: boolean.
-   * Side effects: status line and a confirmation prompt for near matches.
-   */
-  function partyNameIsAvailable(name: string, exceptId?: string): boolean {
-    const existingNames: string[] = state.allParties
-      .filter((party: Party): boolean => party.id !== exceptId)
-      .map((party: Party): string => party.name);
-    const exact: string | undefined = findExactName(existingNames, name);
-    if (exact !== undefined) {
-      deps.actions.setStatus(
-        `A party named "${exact}" already exists.`,
-        'error',
-      );
-      return false;
-    }
-
-    const near: string | undefined = findNearName(existingNames, name);
-    if (near !== undefined) {
-      const message: string = `A party named "${near}" already exists. Use "${name}" anyway?`;
-      if (!window.confirm(message)) {
-        deps.actions.setStatus('Party changes cancelled.');
-        return false;
-      }
-    }
-    return true;
-  }
-
-  /**
    * Fetch parties and refresh the list and transaction party select.
    * Inputs: none. Output: resolves when both renders finish.
    */
@@ -153,7 +129,8 @@ export function setupParties(deps: ViewDeps): PartiesView {
     event.preventDefault();
 
     const name: string = dom.partyNameInput.value.trim();
-    if (!partyNameIsAvailable(name)) return;
+    if (!partyNamesAreAvailable(name, [], state.allParties, deps.actions))
+      return;
 
     void deps.actions.runAction(async (): Promise<void> => {
       await deps.database.createParty({ name });
@@ -168,11 +145,23 @@ export function setupParties(deps: ViewDeps): PartiesView {
     if (partyId === null) return;
 
     const name: string = dom.editPartyNameInput.value.trim();
-    if (!partyNameIsAvailable(name, partyId)) return;
+    const aliases: string[] = aliasEditor.getAliases();
+    if (
+      !partyNamesAreAvailable(
+        name,
+        aliases,
+        state.allParties,
+        deps.actions,
+        partyId,
+      )
+    ) {
+      return;
+    }
 
     void deps.actions.runAction(async (): Promise<void> => {
       await deps.database.updateParty(partyId, {
         name,
+        aliases,
         phone: dom.editPartyPhoneInput.value,
         email: dom.editPartyEmailInput.value,
         addressLine1: dom.editPartyAddressLine1Input.value,

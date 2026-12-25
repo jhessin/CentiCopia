@@ -17,6 +17,7 @@ export const state = {
   selectedAccountId: null as string | null,
   editingCategory: null as Category | null,
   editingPartyId: null as string | null,
+  editingPartyAliases: [] as string[],
   editingTransactionId: null as string | null,
   pendingImport: null as Record<string, unknown> | null,
   busy: true,
@@ -29,6 +30,7 @@ export const state = {
  */
 export function createActions(): UiActions {
   let csvSetBusy: (value: boolean) => void = (): void => {};
+  const busyListeners: ((value: boolean) => void)[] = [];
 
   /**
    * Enable or disable every control while an async action is running.
@@ -78,7 +80,14 @@ export function createActions(): UiActions {
     dom.editPartyCityInput.disabled = value;
     dom.editPartyStateInput.disabled = value;
     dom.editPartyZipInput.disabled = value;
+    dom.editPartyAliasInput.disabled = value;
+    dom.addPartyAliasButton.disabled =
+      value || dom.editPartyAliasInput.value.trim().length === 0;
     dom.savePartyButton.disabled = value;
+    dom.mergeKeepPartySelect.disabled = value;
+    dom.mergeRemovePartySelect.disabled = value;
+    dom.splitSourcePartySelect.disabled = value;
+    dom.splitNewNameInput.disabled = value;
     dom.cancelPartyEditButton.disabled = value;
     dom.addCategoryButton.disabled = value;
     dom.refreshCategoriesButton.disabled = value;
@@ -87,6 +96,7 @@ export function createActions(): UiActions {
     dom.editCategoryNameInput.disabled = value;
     dom.saveCategoryButton.disabled = value;
     dom.cancelCategoryEditButton.disabled = value;
+    for (const listener of busyListeners) listener(value);
   }
 
   /**
@@ -135,5 +145,13 @@ export function createActions(): UiActions {
     csvSetBusy = reporter;
   }
 
-  return { setBusy, setStatus, runAction, setCsvBusy };
+  /**
+   * Register a view hook that syncs extra controls when busy state changes.
+   * Input: listener function. Output: none. Side effects: stores the listener.
+   */
+  function onBusyChange(listener: (value: boolean) => void): void {
+    busyListeners.push(listener);
+  }
+
+  return { setBusy, setStatus, runAction, setCsvBusy, onBusyChange };
 }

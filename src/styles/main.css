@@ -249,6 +249,43 @@ select {
   grid-template-columns: 1fr;
 }
 
+/* Parties page: action cards left, collapsible list right.
+   The two wrappers become the dashboard grid columns on wide screens. */
+.parties-actions,
+.parties-directory {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+#party-list-panel > summary {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+#party-list-panel > summary::-webkit-details-marker {
+  display: none;
+}
+
+#party-list-panel > summary::after {
+  content: '▾';
+  float: right;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+#party-list-panel:not([open]) > summary::after {
+  content: '▸';
+}
+
+.party-list-body {
+  margin-top: 1rem;
+}
+
 /* Panels */
 
 .panel {
@@ -322,6 +359,44 @@ input[type='checkbox'] {
   gap: 0.5rem;
   margin-top: 0.5rem;
   font-weight: 400;
+}
+
+.alias-editor {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 1rem;
+  margin: 0;
+}
+
+.alias-editor legend {
+  font-weight: 600;
+  font-size: 0.875rem;
+  padding: 0 0.35rem;
+}
+
+.inline-input-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.inline-input-row button {
+  flex-shrink: 0;
+}
+
+.alias-list {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+
+.alias-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.35rem 0;
+  border-bottom: 1px solid var(--border);
 }
 
 .account-actions {
@@ -552,6 +627,11 @@ button:disabled {
 
   .dashboard {
     grid-template-columns: 1fr;
+  }
+
+  /* Keep action cards above the party list when the columns stack. */
+  .parties-directory {
+    order: 2;
   }
 
   .account-item {

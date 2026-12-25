@@ -7,6 +7,7 @@
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import type { Database } from '@sqlite.org/sqlite-wasm';
 import schemaV1 from '../../database/schema.sql?raw';
+import { applyMigration9 } from './migration9';
 
 function isSchemaValid(db: Database): boolean {
   try {
@@ -53,8 +54,10 @@ export async function initializeDatabase(): Promise<{
       }
       db = new pool.OpfsSAHPoolDb(databasePath);
       db.exec(schemaV1);
-      db.exec('PRAGMA user_version = 8');
+      db.exec('PRAGMA user_version = 9');
     }
+
+    applyMigration9(db);
 
     const schemaVersion: number = Number(db.selectValue('PRAGMA user_version'));
     return { db, schemaVersion };

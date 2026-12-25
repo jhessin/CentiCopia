@@ -23,16 +23,25 @@ CREATE TABLE IF NOT EXISTS parties (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS parties_name_key
   ON parties(lower(trim(name)));
+CREATE TABLE IF NOT EXISTS party_aliases (
+  party_id TEXT NOT NULL REFERENCES parties(id) ON DELETE CASCADE,
+  name TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS party_aliases_name_key
+  ON party_aliases(lower(trim(name)));
+CREATE INDEX IF NOT EXISTS party_aliases_by_party ON party_aliases(party_id);
 CREATE TABLE IF NOT EXISTS transactions (
  id TEXT PRIMARY KEY,
  occurred_on TEXT NOT NULL,
  party_id TEXT REFERENCES parties(id) ON DELETE RESTRICT,
+ party_name TEXT,
  memo TEXT,
  status TEXT NOT NULL DEFAULT 'planned' CHECK(status IN ('planned','pending','posted')),
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS transactions_by_party ON transactions(party_id);
+CREATE INDEX IF NOT EXISTS transactions_by_party_name ON transactions(party_name);
 CREATE TABLE IF NOT EXISTS categories (
  id TEXT PRIMARY KEY,
  name TEXT NOT NULL,

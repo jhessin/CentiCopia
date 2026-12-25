@@ -10,6 +10,7 @@ import type { Account, Party, Category } from '../types';
 import { ACCOUNT_SELECT } from '../queries';
 import { mapAccount, isAccountRow } from '../account.mapper';
 import { mapParty, isPartyRow } from '../party.mapper';
+import { getAliasesByParty } from '../partyAliases';
 import { mapCategory, isCategoryRow } from '../category.mapper';
 
 /**
@@ -33,9 +34,10 @@ export function handleGetExportData(
     SELECT id, name, phone, email, address_line1, address_line2, city, state, zip, created_at
     FROM parties ORDER BY name
   `);
+  const aliases: Map<string, string[]> = getAliasesByParty(db);
   const parties: Party[] = partyRows.map((row: unknown): Party => {
     if (!isPartyRow(row)) throw new Error('Unexpected party row shape.');
-    return mapParty(row);
+    return { ...mapParty(row), aliases: aliases.get(row.id) ?? [] };
   });
 
   const categoryRows: unknown[] = db.selectObjects(`

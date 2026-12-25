@@ -14,6 +14,13 @@ export const PAGE_NAMES = [
 ] as const;
 
 /**
+ * Fragment version, kept in sync with CACHE_NAME in public/sw.js. Bump both
+ * whenever fragment markup changes so cached files never mix with new JS.
+ * The query string also forces a network fetch past an older service worker.
+ */
+export const FRAGMENT_VERSION = '6';
+
+/**
  * Fetch every page file, then insert all of them into the shell.
  * Fetching first means a missing file fails before any page is mounted, so the
  * UI modules never see a half-built DOM. The fragments are static files shipped
@@ -28,7 +35,7 @@ export async function loadPages(): Promise<void> {
 
   const fragments = await Promise.all(
     PAGE_NAMES.map(async (name): Promise<string> => {
-      const response = await fetch(`/pages/${name}.html`);
+      const response = await fetch(`/pages/${name}.html?v=${FRAGMENT_VERSION}`);
       if (!response.ok) {
         throw new Error(
           `Could not load ${name}.html (HTTP ${response.status})`,

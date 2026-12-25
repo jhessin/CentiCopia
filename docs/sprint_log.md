@@ -272,3 +272,70 @@ Import/Export
 ### Retro
 
 (to fill in)
+
+---
+
+## Party aliases, split, and merge ✅ Built
+
+- **Dates:** 2026-12-24
+- **Goal:** let a party collect alternate names so imports recognize old or
+  renamed bank labels as the same party, and let the user group or separate
+  those names later.
+
+### Finished
+
+- Spec approved in `docs/party_aliases_spec.md`, including two decisions from
+  Jim: build split/merge in this iteration, and move matching historical
+  transactions on split by recording the provenance name on each transaction.
+- SQLite `user_version = 9` (`src/db/migration9.ts`): new `party_aliases` table
+  with a case/space-insensitive unique index and `transactions.party_name` for
+  the matched display name or alias. Fresh databases start at 9; existing v8
+  databases migrate in place.
+- Editing a party now includes an "Also known as (aliases)" editor. Renaming a
+  party automatically keeps its old display name as an alias, and aliases are
+  checked against all display names and aliases with the shared exact/near
+  name-matching rule.
+- CSV imports and manual transaction entry resolve both display names and
+  aliases. Aliases travel in version-1 JSON backups; older backups still import.
+- New "Merge or split parties" panel on the Parties page: merge moves all
+  aliases and transactions into the kept party and turns the removed display
+  name into an alias; split picks aliases and moves them plus transactions
+  whose recorded provenance matches, into a new party. Both ask for plain-language
+  confirmation first.
+- `ARCHITECTURE.md` updated with the new files, schema version, and decisions.
+- Fixed a startup failure on installed clients (`Missing UI element:
+#edit-party-alias-input`): bumped `public/sw.js` to `centicopia-v5`, made
+  `/pages/*` network-first with cache fallback, added `FRAGMENT_VERSION` to the
+  fragment fetch URL in `src/ui/pageLoader.ts`, and added a contract test that
+  every static ID looked up by the UI exists in the shell or fragments.
+- Reworked the Parties page layout (`docs/parties_layout_spec.md`): Add, Edit,
+  and Merge/Split cards stay in a left action column; the party list moved to a
+  collapsible right-side `<details>` panel (open by default). Bumped fragment
+  cache to `centicopia-v6` / `v=6` for the markup change.
+
+### Verification actually run
+
+- `npm run format`, `npm run typecheck`, `npm test -- --run` (**19 files /
+  101 tests**), and `npm run build` green.
+- In-memory SQLite contract tests cover alias resolution, rename auto-alias,
+  global uniqueness, alias deletion, backup round-trip, v8 → v9 migration,
+  merge, split (including provenance-matched transactions), and invalid
+  requests. Pure input-parser and confirmation-message tests are green.
+- Headless Chrome/CDP click-through against `npm run preview`: added a party,
+  added an alias in the editor, saved it, merged a second party into the first,
+  then split an alias off into a new party; status reached `Schema 9` with no
+  console errors.
+
+### Carried over / notes
+
+- Uncommitted in the working tree alongside the per-page HTML split; nothing
+  was pushed. Pushing `main` deploys to Cloudflare Pages.
+- JSON backups keep `formatVersion = 1` and do not store transaction
+  provenance, so splits after a backup restore leave historical transactions
+  with the original party.
+- CSV import after aliases was verified by in-memory SQLite tests, not a
+  browser file upload.
+
+### Retro
+
+(to fill in)

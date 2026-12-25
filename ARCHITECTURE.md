@@ -23,9 +23,10 @@ index.html (static shell: header, nav, dialog, footer)
   -> DatabaseResponse -> state -> re-render
 ```
 
-The worker request union in `src/db/protocol.ts` has **19 command types** (the
-split spec says 17; that count was wrong, and the protocol itself was not
-changed). Every request carries an id, and every response echoes it so the
+The worker request union in `src/db/protocol.ts` has **21 command types** (19
+from the split refactor plus `mergeParties` and `splitParty`; the old split spec
+said 17, which was wrong). Every request carries an id, and every response
+echoes it so the
 client can resolve the matching promise. The worker posts one `ready` response
 after schema initialization and a `fatal` response if startup fails.
 
@@ -43,16 +44,20 @@ lines. The two empty `.gitkeep` files are placeholders.
   fragments, and dynamically import `src/ui/setup.ts` once the DOM exists.
 - `src/ui/pageLoader.ts` (42) — fetch the four `/pages/*.html` fragments and
   mount them into `#page-container` in nav order.
-- `src/ui/setup.ts` (119) — bootstrap and cross-view wiring: create the client,
+- `src/ui/setup.ts` (121) — bootstrap and cross-view wiring: create the client,
   initialize theme and menu, register view handles, set up the CSV screen, and
   load initial data.
-- `src/ui/types.ts` (59) — `ViewDeps`, `ViewHandles`, and `UiActions` types; no
+- `src/ui/types.ts` (60) — `ViewDeps`, `ViewHandles`, and `UiActions` types; no
   runtime behavior. `setup.ts` fills one shared `views` object after setup so
   view modules never import each other.
-- `src/ui/state.ts` (139) — shared data snapshot, selection/editing ids, and
-  `setBusy` / `setStatus` / `runAction` / `setCsvBusy` helpers.
-- `src/ui/dom.ts` (188) — typed lookups of the static elements in `index.html`
-  and `public/pages/*.html`, grouped by panel.
+- `src/ui/state.ts` (157) — shared data snapshot, selection/editing ids, and
+  `setBusy` / `setStatus` / `runAction` / `setCsvBusy` / `onBusyChange` helpers.
+- `src/ui/getElement.ts` (10) — required static DOM element lookup with a clear
+  error when markup is missing.
+- `src/ui/dom.ts` (149) — typed lookups of static elements in `index.html` and
+  `public/pages/*.html` outside the party page; re-exports `partyDom.ts`.
+- `src/ui/partyDom.ts` (75) — typed lookups for the party editor, aliases, and
+  merge/split controls, so `dom.ts` stays near the 200-line cap.
 - `src/ui/theme.ts` (42) — theme cookie, apply-on-load, and toggle wiring.
 - `src/ui/views.ts` (49) — view-tab switching and the mobile menu toggle.
 - `src/ui/helpers.ts` (41) — local date, typed-amount formatting, and account
@@ -71,7 +76,18 @@ lines. The two empty `.gitkeep` files are placeholders.
   input; unit tested without a DOM.
 - `src/ui/transactionSelects.ts` (131) — option lists and field visibility for
   the transaction dialog.
-- `src/ui/parties.ts` (198) — party list, editor panel, and CRUD actions.
+- `src/ui/parties.ts` (187) — party list, editor panel, and CRUD actions;
+  submits the alias list with party edits.
+- `src/ui/partyAliasEditor.ts` (114) — alias add/remove/render controls in the
+  Edit Party form; returns the current alias list on save.
+- `src/ui/partyNameCheck.ts` (46) — exact/near duplicate checks across display
+  names and aliases, with plain-language prompts.
+- `src/ui/partyMergeSplit.ts` (175) — merge and split form listeners, prompts,
+  and DB calls.
+- `src/ui/partyMergeSplitOptions.ts` (68) — lit-html select options and alias
+  checkboxes for the merge/split forms; no DB access.
+- `src/ui/partyMergeSplitMessages.ts` (32) — pure plain-language confirmation
+  text for merge and split; unit tested.
 - `src/ui/categories.ts` (199) — expense/income category lists, editor, default
   promotion, and removal.
 - `src/ui/categoryNames.ts` (43) — shared near/exact name check for categories.
@@ -87,9 +103,9 @@ lines. The two empty `.gitkeep` files are placeholders.
 - `src/ui/csvPreview.ts` (193) — CSV mapping controls, rename inputs, and row
   table. Uses `createElement` + `textContent` (no lit, no innerHTML), so CSV
   text cannot inject HTML.
-- `src/styles/main.css` (575) — shared theme and responsive layout.
-  Intentionally untouched by the split; it is pre-existing styling, not a
-  JavaScript view file.
+- `src/styles/main.css` (612) — shared theme and responsive layout, including
+  alias editor and inline-input-row rules; stylesheets are outside the
+  TypeScript line cap.
 
 ### Pure rules
 
@@ -100,44 +116,54 @@ lines. The two empty `.gitkeep` files are placeholders.
 - `src/core/accounts.ts` (5), `src/core/categories.ts` (4) — account-name
   normalization and fixed default category IDs.
 - `src/core/ledger.ts` (125) — balanced double-entry drafts and balance math.
-- `src/core/csv.ts` (200) — map CSV columns (including an optional Balance
+- `src/core/partyAliases.ts` (39) — pure alias text parsing (commas/newlines,
+  trim, length) and case-insensitive dedupe; unit tested.
+- `src/core/csv.ts` (199) — map CSV columns (including an optional Balance
   column) to rows, normalize dates/amounts, and build duplicate keys.
 - `src/core/csvParse.ts` (111) — split CSV text into cells, including quoted
   commas and newlines.
 
 ### Database boundary
 
-- `src/db/types.ts` (163) — shared data shapes, including `CsvImportResult`.
-- `src/db/protocol.ts` (170) — request/response unions; unchanged by the split.
-- `src/db/client.ts` (178) — one typed method per command; the UI surface.
+- `src/db/types.ts` (171) — shared data shapes, including `CsvImportResult`,
+  `Party.aliases`, and `SplitPartyInput`.
+- `src/db/protocol.ts` (182) — request/response unions, including merge/split.
+- `src/db/client.ts` (196) — one typed method per command; the UI surface.
 - `src/db/clientBase.ts` (77) — worker creation, request ids, and promise
   plumbing. Named `clientBase.ts` rather than the spec's `clientApi.ts` because
   the API methods stayed in `client.ts`.
-- `src/db/sqlite.worker.ts` (137) — worker setup and a one-case-per-command
+- `src/db/sqlite.worker.ts` (147) — worker setup and a one-case-per-command
   dispatch table; no business logic.
-- `src/db/init.ts` (65) — open OPFS, check schema, and migrate to
-  `user_version = 8`; ordering is deliberate and preserved from the original.
+- `src/db/init.ts` (68) — open OPFS, check schema, and migrate to
+  `user_version = 9`; ordering is deliberate and preserved from the original.
+- `src/db/migration9.ts` (40) — v8 → v9 migration adding `party_aliases` and
+  `transactions.party_name`; idempotent.
+- `src/db/partyAliases.ts` (164) — resolve a name against display names and
+  aliases, read aliases, and validate/replace alias lists inside the worker.
 - `src/db/queries.ts` (78) — shared SQL select constants and row reads.
 - `src/db/transactions.ts` (191) — transaction validation, party/category
-  resolution, and balanced entry insertion.
+  resolution (including aliases), and balanced entry insertion.
 - `src/db/handlers/accounts.ts` (182) — account reads and writes.
-- `src/db/handlers/parties.ts` (115) — party reads and writes.
+- `src/db/handlers/parties.ts` (167) — party reads and writes, alias
+  reconciliation, and alias deletion on removal.
+- `src/db/handlers/partyMergeSplit.ts` (167) — atomic `mergeParties` and
+  `splitParty` SQL.
 - `src/db/handlers/categories.ts` (128) — category reads, defaults, and
   removal.
 - `src/db/handlers/transactions.ts` (77) — transaction reads and writes.
-- `src/db/handlers/export.ts` (79) — export data read.
-- `src/db/handlers/import.ts` (121) — JSON backup apply.
+- `src/db/handlers/export.ts` (81) — export data read, including party aliases.
+- `src/db/handlers/import.ts` (135) — JSON backup apply, restoring aliases.
 - `src/db/handlers/csv.ts` (21) — CSV command adapter.
-- `src/db/handlers/reset.ts` (36) — reset command.
-- `src/db/csvImport.ts` (155) — apply CSV rows in one SQL transaction; replace
+- `src/db/handlers/reset.ts` (37) — reset command.
+- `src/db/csvImport.ts` (162) — apply CSV rows in one SQL transaction; replace
   or merge, skipping duplicates, then request opening balances for newly
   created accounts.
-- `src/db/csvImportSupport.ts` (188) — resolve CSV names to IDs and build
-  balanced ledger entries.
+- `src/db/csvImportSupport.ts` (188) — resolve CSV names to IDs (including
+  aliases) and build balanced ledger entries.
 - `src/db/csvOpeningBalance.ts` (165) — derive an opening balance from a mapped
   Balance column and record its transaction; split out to keep
   `csvImportSupport.ts` near the 200-line cap.
-- `src/db/account.mapper.ts` (64), `party.mapper.ts` (47),
+- `src/db/account.mapper.ts` (64), `party.mapper.ts` (49),
   `category.mapper.ts` (30), `transaction.mapper.ts` (106) — validate and map
   raw SQL rows to app types.
 
@@ -147,11 +173,14 @@ lines. The two empty `.gitkeep` files are placeholders.
   transaction dialog, and footer.
 - `public/pages/accounts.html`, `parties.html`, `categories.html`,
   `import.html` — one HTML fragment per view, loaded by `pageLoader.ts`.
-- `database/schema.sql` — tables, constraints, and seeded system records.
+- `database/schema.sql` (103) — tables, constraints, `party_aliases`,
+  `transactions.party_name`, and seeded system records.
 - `public/sw.js`, `public/manifest.webmanifest` — offline app shell; `sw.js`
-  precaches all four page fragments (`centicopia-v4`).
+  precaches all four page fragments (`centicopia-v6`) and fetches `/pages/*`
+  network-first, since a stale cached fragment can lack IDs the UI expects.
 - `docs/DESIGN.md`, `docs/ledger_rules.md` — product and ledger decisions.
 - `docs/csv_import_spec.md` — CSV import spec, including Balance-column rules.
+- `docs/party_aliases_spec.md` — approved spec for aliases, split, and merge.
 - `docs/pages_spec.md` — the approved spec for splitting `index.html` by page.
 - `docs/split_spec.md` — the approved spec for the TypeScript split refactor.
 - `docs/sprint_log.md` — what actually happened each iteration.
@@ -161,8 +190,10 @@ lines. The two empty `.gitkeep` files are placeholders.
 1. **SQLite WASM in a worker with OPFS.** Data stays on the device, and SQL
    never runs on the main thread. SAHPool avoids COOP/COEP dependence in
    production hosting.
-2. **The worker protocol is frozen.** Requests and responses keep their
-   original shapes and ids; the split only moved code behind the dispatcher.
+2. **The worker protocol is additive.** The split refactor kept all original
+   request/response shapes and ids; aliases added `mergeParties` and
+   `splitParty` with `partiesMerged` / `partySplit` responses and one optional
+   `aliases` field on `UpdatePartyInput`.
 3. **lit-html for dynamic UI.** Lists and option sets are templates in
    `src/ui/*`. Interpolated values are escaped by default; `unsafeHTML` is
    forbidden. Static page structure stays in `index.html`.
@@ -179,8 +210,10 @@ lines. The two empty `.gitkeep` files are placeholders.
    requires typing `DELETE MY DATA`; export remains a separate, optional step.
 7. **Plain language in user-facing text.** Confirmation and status messages say
    what will happen in words, not raw AND/OR or protocol names.
-8. **No behavior, schema, or format changes.** `formatVersion`, `user_version`,
-   export JSON shape, ledger rules, and all existing wording were preserved.
+8. **Backward-compatible storage evolution.** The file-split refactor preserved
+   `formatVersion`, `user_version`, export JSON, ledger rules, and wording.
+   Aliases bumped SQLite `user_version` from 8 to 9 via `migration9.ts` while
+   keeping backup `formatVersion = 1`; older backups import with no aliases.
 9. **Bank CSV sign and Balance rules.** Debit means money out and credit means
    money in, even if a credit cell carries a minus sign. An optional `balance`
    column gives the balance after each row; for accounts created by the import,
@@ -193,6 +226,17 @@ lines. The two empty `.gitkeep` files are placeholders.
     without reloading the page or duplicating shared state and the SQLite
     worker. `dom.ts` looks up elements at import time, so `main.ts` loads the
     fragments before dynamically importing `setup.ts`.
+
+11. **Party aliases, provenance, merge, and split.** An exact match against a
+    display name or alias reuses the same party in CSV and manual entry, so a
+    renamed party absorbs old bank labels. Renaming automatically keeps the old
+    display name as an alias. Each transaction stores `party_name`, the
+    canonical display name or alias that matched, so a split can move the
+    historical transactions belonging to selected aliases. Merging moves all
+    aliases and transactions into the kept party and keeps the removed display
+    name as an alias. OPFS connections run with foreign keys off, so the
+    handlers delete alias rows explicitly before deleting a party; `reset`,
+    backup import, and CSV replace also clear aliases.
 
 ## How to run
 
@@ -212,8 +256,8 @@ Deployment is Cloudflare Pages, auto-deployed from GitHub `main`. Merging to
 
 ## Known limitations / deliberate non-goals
 
-- The split spec's "17 request types" count is inaccurate: `protocol.ts` has
-  19 command types. No request/response shape changed.
+- The split spec's "17 request types" count is inaccurate: `protocol.ts` had 19
+  command types before aliases and now has 21.
 - Browser verification was a headless Chrome/CDP smoke run, not a full manual
   click-through of every screen. It covered startup, account/party/category
   creation, account selection, transaction creation and detail list, import-tab
@@ -227,10 +271,22 @@ Deployment is Cloudflare Pages, auto-deployed from GitHub `main`. Merging to
   contract tests, and the local `example_data/AccountHistory.csv` sample; it
   was not exercised in a browser.
 - The per-page HTML split was verified by the headless Chrome/CDP smoke run
-  described above, including offline reload with the `centicopia-v4` cache.
+  described above, including offline reload with the `centicopia-v4` cache
+  (later bumped to `centicopia-v5` for alias markup and `centicopia-v6` for the
+  parties layout split).
 - Per-page HTML files are mounted as fragments into one shell at startup, not
   separate URL documents; there is no page reload when switching sections.
-  All four fragments are fetched in parallel before wiring so `dom.ts` can look
-  up static elements once.
+  All four fragments are fetched in parallel with `?v=${FRAGMENT_VERSION}` before
+  wiring so `dom.ts` can look up static elements once and a stale service-worker
+  cache cannot serve old markup alongside new JS. `FRAGMENT_VERSION` and
+  `CACHE_NAME` in `public/sw.js` must be bumped together whenever fragment
+  markup changes.
+- Parties view groups action cards (Add, Edit, Merge/Split) in a left column and
+  keeps the party list in a collapsible right-side `<details>` panel, so
+  merge/split stays reachable on long lists. All element IDs are unchanged.
+- Transaction provenance (`transactions.party_name`) is not part of the version-1
+  JSON backup format, so transactions restored from a backup have `NULL`
+  provenance; splitting aliases after a backup restore leaves those historical
+  transactions with the original party. Aliases themselves are preserved.
 - Filter system, optional encryption, and other board cards remain unbuilt;
   this refactor did not add features.

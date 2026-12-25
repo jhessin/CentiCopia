@@ -46,6 +46,7 @@ export function handleApplyImport(
     db.exec('DELETE FROM transactions');
     db.exec('DELETE FROM budget_allocations');
     db.exec('DELETE FROM goals');
+    db.exec('DELETE FROM party_aliases');
     db.exec('DELETE FROM parties');
     db.exec(
       "DELETE FROM categories WHERE id NOT IN ('00000000-0000-4000-8000-000000000201','00000000-0000-4000-8000-000000000202')",
@@ -70,6 +71,19 @@ export function handleApplyImport(
           p.createdAt,
         ],
       });
+      // Older backups have no aliases array; restore whatever is present.
+      const aliases: unknown = (p as { aliases?: unknown }).aliases;
+      if (Array.isArray(aliases)) {
+        for (const value of aliases) {
+          if (typeof value !== 'string') continue;
+          const name: string = value.trim();
+          if (name.length === 0) continue;
+          db.exec({
+            sql: 'INSERT OR IGNORE INTO party_aliases (party_id, name) VALUES (?, ?)',
+            bind: [p.id, name],
+          });
+        }
+      }
     }
     // Protected accounts are restored by the initial schema, so skip them here.
     for (const a of d.accounts) {

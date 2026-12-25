@@ -1,72 +1,151 @@
-<!-- Parties page: add and edit party forms plus the party list. Loaded into #page-container by src/ui/pageLoader.ts. -->
+<!-- Parties page: add, edit, and organize party cards on the left; collapsible party list on the right. Loaded into #page-container by src/ui/pageLoader.ts. -->
 <div id="view-parties" class="dashboard" hidden>
-  <section class="panel" aria-labelledby="add-party-title">
-    <h2 id="add-party-title">Add Party</h2>
-    <p class="panel-description">
-      A party is a person or organization money comes from or goes to — an
-      employer, a shop, or a family member. Add one with just a name; you can
-      add contact details later.
-    </p>
-    <form id="party-form">
-      <label for="party-name">Party Name</label>
-      <input id="party-name" name="name" type="text" maxlength="100" required />
-      <button id="add-party-button" type="submit" disabled>Add Party</button>
-    </form>
-  </section>
+  <div class="parties-actions">
+    <section class="panel" aria-labelledby="add-party-title">
+      <h2 id="add-party-title">Add Party</h2>
+      <p class="panel-description">
+        A party is a person or organization money comes from or goes to — an
+        employer, a shop, or a family member. Add one with just a name; you can
+        add contact details later.
+      </p>
+      <form id="party-form">
+        <label for="party-name">Party Name</label>
+        <input
+          id="party-name"
+          name="name"
+          type="text"
+          maxlength="100"
+          required
+        />
+        <button id="add-party-button" type="submit" disabled>Add Party</button>
+      </form>
+    </section>
 
-  <section
-    class="panel"
-    id="party-editor-panel"
-    aria-labelledby="party-editor-title"
-    hidden
-  >
-    <div class="section-heading">
-      <h2 id="party-editor-title">Edit Party</h2>
-      <button id="cancel-party-edit" type="button" class="secondary-button">
-        Cancel
-      </button>
-    </div>
-    <p id="party-editor-name" class="panel-description"></p>
-    <form id="party-edit-form">
-      <label for="edit-party-name">Party Name</label>
-      <input
-        id="edit-party-name"
-        name="name"
-        type="text"
-        maxlength="100"
-        required
-      />
-      <label for="edit-party-phone">Phone (optional)</label>
-      <input id="edit-party-phone" name="phone" type="tel" />
-      <label for="edit-party-email">Email (optional)</label>
-      <input id="edit-party-email" name="email" type="email" />
-      <label for="edit-party-address-line1">Address Line 1 (optional)</label>
-      <input id="edit-party-address-line1" name="addressLine1" type="text" />
-      <label for="edit-party-address-line2">Address Line 2 (optional)</label>
-      <input id="edit-party-address-line2" name="addressLine2" type="text" />
-      <label for="edit-party-city">City (optional)</label>
-      <input id="edit-party-city" name="city" type="text" />
-      <label for="edit-party-state">State (optional)</label>
-      <input id="edit-party-state" name="state" type="text" />
-      <label for="edit-party-zip">ZIP (optional)</label>
-      <input id="edit-party-zip" name="zip" type="text" />
-      <button id="save-party-button" type="submit" disabled>Save Party</button>
-    </form>
-  </section>
+    <section
+      class="panel"
+      id="party-editor-panel"
+      aria-labelledby="party-editor-title"
+      hidden
+    >
+      <div class="section-heading">
+        <h2 id="party-editor-title">Edit Party</h2>
+        <button id="cancel-party-edit" type="button" class="secondary-button">
+          Cancel
+        </button>
+      </div>
+      <p id="party-editor-name" class="panel-description"></p>
+      <form id="party-edit-form">
+        <label for="edit-party-name">Party Name</label>
+        <input
+          id="edit-party-name"
+          name="name"
+          type="text"
+          maxlength="100"
+          required
+        />
+        <fieldset class="alias-editor">
+          <legend>Also known as (aliases)</legend>
+          <p class="panel-description">
+            Other names for this party, such as old bank labels or spelling
+            changes. Renaming the party above automatically keeps the old name
+            as an alias.
+          </p>
+          <label for="edit-party-alias-input">Add an alias</label>
+          <div class="inline-input-row">
+            <input
+              id="edit-party-alias-input"
+              type="text"
+              maxlength="100"
+              placeholder="Separate multiple names with commas"
+            />
+            <button
+              id="add-party-alias-button"
+              type="button"
+              class="secondary-button"
+              disabled
+            >
+              Add alias
+            </button>
+          </div>
+          <ul id="edit-party-alias-list" class="alias-list"></ul>
+        </fieldset>
+        <label for="edit-party-phone">Phone (optional)</label>
+        <input id="edit-party-phone" name="phone" type="tel" />
+        <label for="edit-party-email">Email (optional)</label>
+        <input id="edit-party-email" name="email" type="email" />
+        <label for="edit-party-address-line1">Address Line 1 (optional)</label>
+        <input id="edit-party-address-line1" name="addressLine1" type="text" />
+        <label for="edit-party-address-line2">Address Line 2 (optional)</label>
+        <input id="edit-party-address-line2" name="addressLine2" type="text" />
+        <label for="edit-party-city">City (optional)</label>
+        <input id="edit-party-city" name="city" type="text" />
+        <label for="edit-party-state">State (optional)</label>
+        <input id="edit-party-state" name="state" type="text" />
+        <label for="edit-party-zip">ZIP (optional)</label>
+        <input id="edit-party-zip" name="zip" type="text" />
+        <button id="save-party-button" type="submit" disabled>
+          Save Party
+        </button>
+      </form>
+    </section>
 
-  <section class="panel" aria-labelledby="parties-title">
-    <div class="section-heading">
-      <h2 id="parties-title">Parties</h2>
-      <button
-        id="refresh-parties-button"
-        type="button"
-        class="secondary-button"
-        disabled
-      >
-        Refresh
-      </button>
-    </div>
-    <p id="party-count">Loading parties...</p>
-    <ul id="party-list" class="account-list"></ul>
-  </section>
+    <section class="panel" aria-labelledby="party-organization-title">
+      <h2 id="party-organization-title">Merge or split parties</h2>
+      <p class="panel-description">
+        Group aliases that belong to the same party, or move some aliases into a
+        new party. Transactions that originally used a split alias move with it;
+        older transactions without a recorded name stay put.
+      </p>
+      <form id="merge-parties-form">
+        <h3 class="import-heading">Merge two parties</h3>
+        <label for="merge-keep-party">Keep this party</label>
+        <select id="merge-keep-party" required></select>
+        <label for="merge-remove-party">Merge into it</label>
+        <select id="merge-remove-party" required></select>
+        <button id="merge-parties-button" type="submit" disabled>
+          Merge parties
+        </button>
+      </form>
+      <form id="split-party-form">
+        <h3 class="import-heading">Split aliases into a new party</h3>
+        <label for="split-source-party">Party to split</label>
+        <select id="split-source-party" required></select>
+        <label for="split-new-name">Name for the new party</label>
+        <input
+          id="split-new-name"
+          type="text"
+          maxlength="100"
+          required
+          disabled
+        />
+        <p id="split-alias-hint" class="panel-description">
+          Choose a party with aliases to split.
+        </p>
+        <div id="split-alias-options"></div>
+        <button id="split-party-button" type="submit" disabled>
+          Split party
+        </button>
+      </form>
+    </section>
+  </div>
+
+  <div class="parties-directory">
+    <details class="panel" id="party-list-panel" open>
+      <summary id="parties-title">Parties</summary>
+      <div class="party-list-body">
+        <div class="section-heading">
+          <button
+            id="refresh-parties-button"
+            type="button"
+            class="secondary-button"
+            disabled
+          >
+            Refresh
+          </button>
+        </div>
+        <p id="party-count">Loading parties...</p>
+        <ul id="party-list" class="account-list"></ul>
+      </div>
+    </details>
+  </div>
 </div>

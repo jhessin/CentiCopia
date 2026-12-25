@@ -33,6 +33,10 @@ import { handleGetExportData } from './handlers/export';
 import { handleApplyImport } from './handlers/import';
 import { handleImportCsv } from './handlers/csv';
 import { handleResetData } from './handlers/reset';
+import {
+  handleMergeParties,
+  handleSplitParty,
+} from './handlers/partyMergeSplit';
 
 /** Send an init failure to the main thread before any request can arrive. */
 function postFatal(message: string): void {
@@ -105,6 +109,12 @@ initializeDatabase()
             break;
           case 'updateAccount':
             response = handleUpdateAccount(db, request);
+            break;
+          case 'mergeParties':
+            response = handleMergeParties(db, request);
+            break;
+          case 'splitParty':
+            response = handleSplitParty(db, request);
             break;
           default: {
             const neverRequest: never = request;

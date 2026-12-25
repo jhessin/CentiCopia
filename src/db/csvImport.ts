@@ -28,6 +28,7 @@ function clearUserData(db: Database): void {
   db.exec('DELETE FROM transactions');
   db.exec('DELETE FROM budget_allocations');
   db.exec('DELETE FROM goals');
+  db.exec('DELETE FROM party_aliases');
   db.exec('DELETE FROM parties');
   db.exec(
     `DELETE FROM categories
@@ -119,9 +120,16 @@ export function applyCsvImport(
 
       const transactionId: string = crypto.randomUUID();
       db.exec({
-        sql: `INSERT INTO transactions (id, occurred_on, status, memo, party_id)
-              VALUES (?, ?, ?, ?, ?)`,
-        bind: [transactionId, row.date, row.status, row.memo, resolved.partyId],
+        sql: `INSERT INTO transactions (id, occurred_on, status, memo, party_id, party_name)
+              VALUES (?, ?, ?, ?, ?, ?)`,
+        bind: [
+          transactionId,
+          row.date,
+          row.status,
+          row.memo,
+          resolved.partyId,
+          resolved.partyName,
+        ],
       });
 
       for (const entry of resolved.entries) {

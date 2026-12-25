@@ -11,7 +11,10 @@ import accountsHtml from '../public/pages/accounts.html?raw';
 import categoriesHtml from '../public/pages/categories.html?raw';
 import importHtml from '../public/pages/import.html?raw';
 import partiesHtml from '../public/pages/parties.html?raw';
-import { PAGE_NAMES } from '../src/ui/pageLoader';
+import { FRAGMENT_VERSION, PAGE_NAMES } from '../src/ui/pageLoader';
+import domCatalog from '../src/ui/dom.ts?raw';
+import partyDomCatalog from '../src/ui/partyDom.ts?raw';
+import csvDomCatalog from '../src/ui/csvDom.ts?raw';
 
 const fragments: Record<string, string> = {
   accounts: accountsHtml,
@@ -36,6 +39,21 @@ describe('per-page HTML files', () => {
     }
   });
 
+  it('keeps the parties page actions visible and the party list collapsible', () => {
+    const actionPos = fragments.parties.indexOf('class="parties-actions"');
+    const mergePos = fragments.parties.indexOf('id="merge-parties-form"');
+    const listPos = fragments.parties.indexOf('id="party-list-panel"');
+    expect(actionPos).toBeGreaterThan(-1);
+    expect(mergePos).toBeGreaterThan(actionPos);
+    expect(listPos).toBeGreaterThan(actionPos);
+    expect(fragments.parties).toContain(
+      '<details class="panel" id="party-list-panel" open>',
+    );
+    expect(fragments.parties).toContain(
+      '<summary id="parties-title">Parties</summary>',
+    );
+  });
+
   it('keeps all static element ids unique across the shell and fragments', () => {
     const allIds = [shell, ...Object.values(fragments)].flatMap(ids);
     expect(new Set(allIds).size).toBe(allIds.length);
@@ -53,6 +71,19 @@ describe('per-page HTML files', () => {
   it('precaches every page fragment in the service worker', () => {
     for (const name of Object.keys(fragments)) {
       expect(sw).toContain(`'/pages/${name}.html'`);
+    }
+    expect(sw).toContain(`centicopia-v${FRAGMENT_VERSION}`);
+  });
+
+  it('contains every static element id the UI looks up', () => {
+    const allIds = new Set([shell, ...Object.values(fragments)].flatMap(ids));
+    const catalogs = [domCatalog, partyDomCatalog, csvDomCatalog].join('\n');
+    const lookedUp = [
+      ...catalogs.matchAll(/getElement<[^>]+>\(\s*'#([^']+)'/g),
+    ].map((match) => match[1]);
+    expect(lookedUp.length).toBeGreaterThan(50);
+    for (const id of lookedUp) {
+      expect(allIds.has(id), `Missing UI element: #${id}`).toBe(true);
     }
   });
 });

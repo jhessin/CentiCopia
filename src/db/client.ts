@@ -11,6 +11,7 @@ import type {
   Party,
   CreatePartyInput,
   UpdatePartyInput,
+  SplitPartyInput,
   Category,
   CreateCategoryInput,
   UpdateCategoryNameInput,
@@ -78,6 +79,23 @@ export class DatabaseClient extends DatabaseClientBase {
     const response = await this.send({ type: 'removeParty', partyId });
     if (response.type !== 'partyRemoved')
       throw new Error('Unexpected database response.');
+  }
+
+  public async mergeParties(keepId: string, removeId: string): Promise<void> {
+    const response = await this.send({
+      type: 'mergeParties',
+      keepId,
+      removeId,
+    });
+    if (response.type !== 'partiesMerged')
+      throw new Error('Unexpected database response.');
+  }
+
+  public async splitParty(input: SplitPartyInput): Promise<Party> {
+    const response = await this.send({ type: 'splitParty', input });
+    if (response.type !== 'partySplit')
+      throw new Error('Unexpected database response.');
+    return response.party;
   }
 
   public async getCategories(): Promise<Category[]> {

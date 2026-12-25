@@ -40,6 +40,7 @@ export interface UpdateAccountInput {
 export interface Party {
   id: string;
   name: string;
+  aliases: string[];
   phone: string | null;
   email: string | null;
   addressLine1: string | null;
@@ -61,8 +62,15 @@ export interface CreatePartyInput {
   zip?: string | null;
 }
 
+export interface SplitPartyInput {
+  partyId: string;
+  newName: string;
+  aliases: string[];
+}
+
 export interface UpdatePartyInput {
   name: string;
+  aliases?: string[];
   phone?: string | null;
   email?: string | null;
   addressLine1?: string | null;

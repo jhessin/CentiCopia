@@ -20,6 +20,7 @@ import {
 } from '../core/ledger';
 import { normalizeName } from '../core/names';
 import type { CsvRow } from '../core/csv';
+import { resolveParty, type ResolvedParty } from './partyAliases';
 import type { CsvImportResult } from './types';
 
 export type CsvImportCounters = CsvImportResult;
@@ -65,26 +66,23 @@ export function ensureAccount(
   return { id, created: true };
 }
 
-/** Reuse a party by exact name or add it. CSV imports only need the name. */
+/** Reuse a party by display name or alias, or add it. CSV imports only need the name. */
 export function ensurePartyId(
   db: Database,
   requested: string,
   counters: CsvImportCounters,
-): string {
-  const name: string = normalizeName('Party', requested);
-  const existing: unknown = db.selectValue(
-    'SELECT id FROM parties WHERE lower(trim(name)) = lower(trim(?))',
-    [name],
-  );
-  if (typeof existing === 'string') return existing;
+): ResolvedParty {
+  const found: ResolvedParty | null = resolveParty(db, requested);
+  if (found !== null) return found;
 
+  const name: string = normalizeName('Party', requested);
   const id: string = crypto.randomUUID();
   db.exec({
     sql: 'INSERT INTO parties (id, name) VALUES (?, ?)',
     bind: [id, name],
   });
   counters.partiesCreated += 1;
-  return id;
+  return { partyId: id, matchedName: name };
 }
 
 /** Reuse a category by kind and exact name, or fall back to the default. */
@@ -125,6 +123,7 @@ export function rowEntries(
   counters: CsvImportCounters,
 ): {
   partyId: string | null;
+  partyName: string | null;
   entries: EntryDraft[];
   accountId: string;
   accountCreated: boolean;
@@ -154,6 +153,7 @@ export function rowEntries(
     ).id;
     return {
       partyId: null,
+      partyName: null,
       entries: buildTransferEntries(account.id, destinationId, row.amountCents),
       accountId: account.id,
       accountCreated: account.created,
@@ -161,7 +161,7 @@ export function rowEntries(
   }
 
   const kind: 'expense' | 'income' = row.direction < 0 ? 'expense' : 'income';
-  const partyId: string = ensurePartyId(
+  const party: ResolvedParty = ensurePartyId(
     db,
     row.partyName ?? 'Unspecified',
     counters,
@@ -174,7 +174,8 @@ export function rowEntries(
   );
 
   return {
-    partyId,
+    partyId: party.partyId,
+    partyName: party.matchedName,
     entries: buildCashflowEntries(
       kind,
       account.id,

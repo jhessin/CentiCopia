@@ -24,6 +24,7 @@ export interface UiActions {
   setStatus(message: string, kind?: StatusKind): void;
   runAction(action: () => Promise<void>, successMessage: string): Promise<void>;
   setCsvBusy(reporter: (value: boolean) => void): void;
+  onBusyChange(listener: (value: boolean) => void): void;
 }
 
 /** Cross-view calls; main.ts fills this object after every view is created. */

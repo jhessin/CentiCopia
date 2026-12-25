@@ -20,6 +20,7 @@ export function handleResetData(
     db.exec('DELETE FROM transactions');
     db.exec('DELETE FROM budget_allocations');
     db.exec('DELETE FROM goals');
+    db.exec('DELETE FROM party_aliases');
     db.exec('DELETE FROM parties');
     db.exec(
       "DELETE FROM categories WHERE id NOT IN ('00000000-0000-4000-8000-000000000201','00000000-0000-4000-8000-000000000202')",

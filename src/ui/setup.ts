@@ -15,6 +15,7 @@ import { setupCategories } from './categories';
 import { setupCsvImport } from './csvImport';
 import * as dom from './dom';
 import { setupParties } from './parties';
+import { setupPartyMergeSplit } from './partyMergeSplit';
 import { setupReset } from './reset';
 import { createActions, state } from './state';
 import { setupThemeToggle, initTheme } from './theme';
@@ -48,6 +49,7 @@ export function startApp(): void {
   Object.assign(views, setupTransactionSelects(deps));
   Object.assign(views, setupTransactionForm(deps));
   Object.assign(views, setupParties(deps));
+  setupPartyMergeSplit(deps);
   Object.assign(views, setupCategories(deps));
   setupBackup(deps);
   setupReset(deps);

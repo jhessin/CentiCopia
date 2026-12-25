@@ -5,6 +5,7 @@ import type {
   Party,
   CreatePartyInput,
   UpdatePartyInput,
+  SplitPartyInput,
   Category,
   CreateCategoryInput,
   UpdateCategoryNameInput,
@@ -38,6 +39,8 @@ export type DatabaseCommand =
       partyId: string;
       input: UpdatePartyInput;
     }
+  | { type: 'mergeParties'; keepId: string; removeId: string }
+  | { type: 'splitParty'; input: SplitPartyInput }
   | { type: 'getCategories' }
   | {
       type: 'createCategory';
@@ -113,6 +116,15 @@ export type DatabaseResponse =
     }
   | {
       type: 'partyUpdated';
+      id: number;
+      party: Party;
+    }
+  | {
+      type: 'partiesMerged';
+      id: number;
+    }
+  | {
+      type: 'partySplit';
       id: number;
       party: Party;
     }

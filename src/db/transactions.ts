@@ -15,6 +15,7 @@ import {
 } from '../core/ledger';
 import type { EntryDraft } from '../core/ledger';
 import { normalizeName } from '../core/names';
+import { resolveParty, type ResolvedParty } from './partyAliases';
 import type { CreateTransactionInput } from './types';
 
 function categoryIdByName(
@@ -59,28 +60,26 @@ function resolveCategoryId(
   return fallback;
 }
 
-function partyIdByName(db: Database, requested: string): string {
-  const name: string = normalizeName('Party', requested);
-  const existing: unknown = db.selectValue(
-    'SELECT id FROM parties WHERE lower(trim(name)) = lower(trim(?))',
-    [name],
-  );
-  if (typeof existing === 'string') return existing;
+function partyByName(db: Database, requested: string): ResolvedParty {
+  const found: ResolvedParty | null = resolveParty(db, requested);
+  if (found !== null) return found;
 
+  const name: string = normalizeName('Party', requested);
   const created: unknown = db.selectValue(
     'INSERT INTO parties (id, name) VALUES (?, ?) RETURNING id',
     [crypto.randomUUID(), name],
   );
   if (typeof created !== 'string') throw new Error('Party creation failed.');
 
-  return created;
+  return { partyId: created, matchedName: name };
 }
 
-export function transactionPartyId(
+/** Resolve the transaction's party or return null for transfers. */
+export function transactionParty(
   db: Database,
   input: CreateTransactionInput,
-): string | null {
-  return input.kind === 'transfer' ? null : partyIdByName(db, input.partyName);
+): ResolvedParty | null {
+  return input.kind === 'transfer' ? null : partyByName(db, input.partyName);
 }
 
 export function transactionEntries(
@@ -133,17 +132,18 @@ export function insertTransactionRow(
   db: Database,
   transactionId: string,
   input: CreateTransactionInput,
-  partyId: string | null,
+  party: ResolvedParty | null,
 ): void {
   db.exec({
-    sql: `INSERT INTO transactions (id, occurred_on, status, memo, party_id)
-          VALUES (?, ?, ?, ?, ?)`,
+    sql: `INSERT INTO transactions (id, occurred_on, status, memo, party_id, party_name)
+          VALUES (?, ?, ?, ?, ?, ?)`,
     bind: [
       transactionId,
       input.occurredOn,
       input.status,
       input.memo ?? null,
-      partyId,
+      party?.partyId ?? null,
+      party?.matchedName ?? null,
     ],
   });
 }
@@ -174,14 +174,14 @@ export function insertTransaction(
   const transactionId: string = crypto.randomUUID();
 
   db.transaction((): void => {
-    const partyId: string | null = transactionPartyId(db, input);
+    const party: ResolvedParty | null = transactionParty(db, input);
     const entries: EntryDraft[] = transactionEntries(db, input);
 
     if (!isBalanced(entries.map((entry) => entry.amountCents))) {
       throw new Error('Transaction entries are not balanced.');
     }
 
-    insertTransactionRow(db, transactionId, input, partyId);
+    insertTransactionRow(db, transactionId, input, party);
     for (const entry of entries) {
       insertEntry(db, transactionId, entry);
     }
