@@ -85,7 +85,12 @@ export function createActions(): UiActions {
       value || dom.editPartyAliasInput.value.trim().length === 0;
     dom.savePartyButton.disabled = value;
     dom.mergeKeepPartySelect.disabled = value;
-    dom.mergeRemovePartySelect.disabled = value;
+    dom.mergeRemoveFilterInput.disabled = value;
+    for (const input of Array.from(
+      dom.mergeRemoveOptions.querySelectorAll<HTMLInputElement>('input'),
+    )) {
+      input.disabled = value;
+    }
     dom.splitSourcePartySelect.disabled = value;
     dom.splitNewNameInput.disabled = value;
     dom.cancelPartyEditButton.disabled = value;

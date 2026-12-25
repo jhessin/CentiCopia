@@ -1,40 +1,81 @@
 /**
- * Merge and split party forms. Inputs: state.allParties, form selections, and
- * confirmation prompts. Outputs: mergeParties/splitParty DB commands and
- * refreshed party/transaction views. Depends on shared actions and pure
- * confirmation text.
+ * Merge and split party form wiring. Inputs: state.allParties, checkbox and
+ * search input events, and shared selection sets. Outputs: refreshed selects,
+ * checkbox lists, hints, and button states. Depends on submit handlers and
+ * pure rendering helpers.
  */
 
 import { nameKey } from '../core/names';
 import type { Party } from '../db/types';
 import * as dom from './dom';
-import { partyNamesAreAvailable } from './partyNameCheck';
-import { fillPartySelect, renderAliasOptions } from './partyMergeSplitOptions';
 import {
-  mergeConfirmation,
-  splitConfirmation,
-} from './partyMergeSplitMessages';
+  fillPartySelect,
+  renderAliasOptions,
+  renderMergeOptions,
+} from './partyMergeSplitOptions';
+import { selectedAliasKeys, selectedRemoveIds } from './partyMergeSplitState';
+import { setupMergeSubmit, setupSplitSubmit } from './partyMergeSplitSubmit';
 import { state } from './state';
 import type { ViewDeps } from './types';
 
-/** Wire the merge and split forms. Input: shared UI dependencies. */
-export function setupPartyMergeSplit(deps: ViewDeps): void {
-  let selectedAliasKeys: Set<string> = new Set();
+/** Replace the contents of a selection set without changing its identity. */
+function replaceSet(target: Set<string>, values: Iterable<string>): void {
+  target.clear();
+  for (const value of values) target.add(value);
+}
 
+/** Wire the merge and split forms. Input: shared UI dependencies. */
+export function setupPartyMergeSplit(deps: ViewDeps): {
+  queuePartyForMerge: (partyId: string) => void;
+} {
   /** Look up a selected party by id. */
   function partyById(id: string): Party | undefined {
     return state.allParties.find((party: Party): boolean => party.id === id);
   }
 
+  /** Read checked party ids from the merge checkbox list. */
+  function readMergeSelections(): Set<string> {
+    const boxes: NodeListOf<HTMLInputElement> =
+      dom.mergeRemoveOptions.querySelectorAll<HTMLInputElement>(
+        'input[type="checkbox"]:checked',
+      );
+    return new Set(
+      Array.from(
+        boxes,
+        (box: HTMLInputElement): string => box.dataset.partyId ?? '',
+      ),
+    );
+  }
+
+  /**
+   * Merge visible checked boxes with selections hidden by the search filter.
+   * Inputs: current DOM checkboxes and selectedRemoveIds. Output: none.
+   * Side effects: updates selectedRemoveIds so filtering never drops a check.
+   */
+  function syncMergeSelections(): void {
+    const visibleIds: Set<string> = new Set(
+      Array.from(
+        dom.mergeRemoveOptions.querySelectorAll<HTMLInputElement>(
+          'input[type="checkbox"]',
+        ),
+        (box: HTMLInputElement): string => box.dataset.partyId ?? '',
+      ),
+    );
+    const checkedVisible: Set<string> = readMergeSelections();
+    const keptHidden: string[] = [...selectedRemoveIds].filter(
+      (id: string): boolean => !visibleIds.has(id),
+    );
+    replaceSet(selectedRemoveIds, [...keptHidden, ...checkedVisible]);
+  }
+
   /** Sync button disabled flags with busy state and current selections. */
   function updateButtons(): void {
     const keep: string = dom.mergeKeepPartySelect.value;
-    const remove: string = dom.mergeRemovePartySelect.value;
     dom.mergePartiesButton.disabled =
       state.busy ||
       state.allParties.length < 2 ||
-      keep === remove ||
-      keep === '';
+      keep === '' ||
+      selectedRemoveIds.size === 0;
 
     const source: Party | undefined = partyById(
       dom.splitSourcePartySelect.value,
@@ -50,24 +91,33 @@ export function setupPartyMergeSplit(deps: ViewDeps): void {
   /** Refresh every select and checkbox list after data changes. */
   function renderAll(): void {
     fillPartySelect(dom.mergeKeepPartySelect, state.allParties);
-    fillPartySelect(dom.mergeRemovePartySelect, state.allParties);
     fillPartySelect(dom.splitSourcePartySelect, state.allParties);
-    // Merge needs two distinct parties by default.
-    if (
-      dom.mergeKeepPartySelect.value === dom.mergeRemovePartySelect.value &&
-      state.allParties.length > 1
-    ) {
-      const other: Party | undefined = state.allParties.find(
-        (party: Party): boolean => party.id !== dom.mergeKeepPartySelect.value,
-      );
-      if (other !== undefined) dom.mergeRemovePartySelect.value = other.id;
-    }
+
+    // A selected keep party cannot also be merged away.
+    replaceSet(
+      selectedRemoveIds,
+      [...selectedRemoveIds].filter((id: string): boolean =>
+        state.allParties.some(
+          (party: Party): boolean =>
+            party.id === id && party.id !== dom.mergeKeepPartySelect.value,
+        ),
+      ),
+    );
+    renderMergeOptions(
+      state.allParties,
+      dom.mergeKeepPartySelect.value,
+      selectedRemoveIds,
+      dom.mergeRemoveFilterInput.value,
+      dom.mergeRemoveOptions,
+      dom.mergeRemoveHint,
+    );
     const source: Party | undefined = partyById(
       dom.splitSourcePartySelect.value,
     );
     // Drop alias selections that no longer belong to the source party after a
     // refresh so the split button cannot submit stale choices.
-    selectedAliasKeys = new Set(
+    replaceSet(
+      selectedAliasKeys,
       [...selectedAliasKeys].filter((key: string): boolean =>
         (source?.aliases ?? []).some(
           (alias: string): boolean => nameKey(alias) === key,
@@ -83,10 +133,16 @@ export function setupPartyMergeSplit(deps: ViewDeps): void {
     updateButtons();
   }
 
-  dom.mergeKeepPartySelect.addEventListener('change', updateButtons);
-  dom.mergeRemovePartySelect.addEventListener('change', updateButtons);
+  dom.mergeKeepPartySelect.addEventListener('change', (): void => {
+    renderAll();
+  });
+  dom.mergeRemoveOptions.addEventListener('change', (): void => {
+    syncMergeSelections();
+    renderAll();
+  });
+  dom.mergeRemoveFilterInput.addEventListener('input', renderAll);
   dom.splitSourcePartySelect.addEventListener('change', (): void => {
-    selectedAliasKeys = new Set();
+    selectedAliasKeys.clear();
     renderAll();
   });
   dom.splitAliasOptions.addEventListener('change', (): void => {
@@ -94,7 +150,8 @@ export function setupPartyMergeSplit(deps: ViewDeps): void {
       dom.splitAliasOptions.querySelectorAll<HTMLInputElement>(
         'input[type="checkbox"]:checked',
       );
-    selectedAliasKeys = new Set(
+    replaceSet(
+      selectedAliasKeys,
       Array.from(boxes, (box: HTMLInputElement): string =>
         nameKey(box.dataset.alias ?? ''),
       ),
@@ -103,67 +160,25 @@ export function setupPartyMergeSplit(deps: ViewDeps): void {
   });
   dom.splitNewNameInput.addEventListener('input', updateButtons);
 
-  dom.mergePartiesForm.addEventListener(
-    'submit',
-    (event: SubmitEvent): void => {
-      event.preventDefault();
-      const keep: Party | undefined = partyById(dom.mergeKeepPartySelect.value);
-      const remove: Party | undefined = partyById(
-        dom.mergeRemovePartySelect.value,
-      );
-      if (keep === undefined || remove === undefined || keep.id === remove.id)
-        return;
-      if (!window.confirm(mergeConfirmation(keep.name, remove.name))) {
-        deps.actions.setStatus('Party merge cancelled.');
-        return;
-      }
-
-      void deps.actions.runAction(async (): Promise<void> => {
-        await deps.database.mergeParties(keep.id, remove.id);
-        await deps.views.refreshParties();
-        await deps.views.refreshTransactions();
-      }, 'Parties merged.');
-    },
-  );
-
-  dom.splitPartyForm.addEventListener('submit', (event: SubmitEvent): void => {
-    event.preventDefault();
-    const source: Party | undefined = partyById(
-      dom.splitSourcePartySelect.value,
+  /** Set the keep party from a list-row action and show the merge panel. */
+  function queuePartyForMerge(partyId: string): void {
+    dom.mergeKeepPartySelect.value = partyId;
+    selectedRemoveIds.delete(partyId);
+    renderAll();
+    dom.mergePartiesForm.scrollIntoView({
+      block: 'nearest',
+      behavior: 'smooth',
+    });
+    const party: Party | undefined = partyById(partyId);
+    deps.actions.setStatus(
+      party === undefined
+        ? 'Select parties to merge into the kept party.'
+        : `Keeping "${party.name}". Check the parties to merge into it.`,
     );
-    const newName: string = dom.splitNewNameInput.value.trim();
-    if (source === undefined || selectedAliasKeys.size === 0) return;
-    if (
-      !partyNamesAreAvailable(
-        newName,
-        [],
-        state.allParties,
-        deps.actions,
-        source.id,
-      )
-    ) {
-      return;
-    }
-    const aliases: string[] = source.aliases.filter((alias: string): boolean =>
-      selectedAliasKeys.has(nameKey(alias)),
-    );
-    if (!window.confirm(splitConfirmation(newName, aliases))) {
-      deps.actions.setStatus('Party split cancelled.');
-      return;
-    }
+  }
 
-    void deps.actions.runAction(async (): Promise<void> => {
-      await deps.database.splitParty({
-        partyId: source.id,
-        newName,
-        aliases,
-      });
-      selectedAliasKeys = new Set();
-      dom.splitNewNameInput.value = '';
-      await deps.views.refreshParties();
-      await deps.views.refreshTransactions();
-    }, 'Party split created.');
-  });
+  setupMergeSubmit(deps);
+  setupSplitSubmit(deps);
 
   // Re-render after every busy transition, including the initial data load and
   // each merge/split action, so the selects and checkboxes match the database.
@@ -172,4 +187,5 @@ export function setupPartyMergeSplit(deps: ViewDeps): void {
     updateButtons();
   });
   renderAll();
+  return { queuePartyForMerge };
 }

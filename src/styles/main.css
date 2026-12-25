@@ -494,14 +494,21 @@ button:disabled {
   border-bottom: 1px solid var(--border);
 }
 
-/* Account summary: keep the name/details on their own line so long names do
-   not squeeze the balance and action buttons. */
-#account-list .account-item {
+/* Account and party summaries: keep the name/details on their own line so long
+   names do not squeeze balances or action buttons. */
+#account-list .account-item,
+#party-list .account-item {
   flex-wrap: wrap;
 }
 
-#account-list .account-details {
+#account-list .account-details,
+#party-list .account-details {
   flex: 1 1 100%;
+}
+
+#party-list .account-actions {
+  flex-basis: 100%;
+  justify-content: flex-start;
 }
 
 .account-item-button {

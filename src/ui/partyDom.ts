@@ -53,9 +53,14 @@ export const mergePartiesForm = getElement<HTMLFormElement>(
 );
 export const mergeKeepPartySelect =
   getElement<HTMLSelectElement>('#merge-keep-party');
-export const mergeRemovePartySelect = getElement<HTMLSelectElement>(
-  '#merge-remove-party',
+export const mergeRemoveFilterInput = getElement<HTMLInputElement>(
+  '#merge-remove-filter',
 );
+export const mergeRemoveOptions = getElement<HTMLDivElement>(
+  '#merge-remove-options',
+);
+export const mergeRemoveHint =
+  getElement<HTMLParagraphElement>('#merge-remove-hint');
 export const mergePartiesButton = getElement<HTMLButtonElement>(
   '#merge-parties-button',
 );

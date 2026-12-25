@@ -1,4 +1,4 @@
-const CACHE_NAME = 'centicopia-v6';
+const CACHE_NAME = 'centicopia-v8';
 const BUILT_ASSETS = []; // replaced at build
 const APP_SHELL = [
   '/',

@@ -54,6 +54,13 @@ describe('per-page HTML files', () => {
     );
   });
 
+  it('offers a fuzzy search field for the parties to merge', () => {
+    expect(fragments.parties).toContain('for="merge-remove-filter"');
+    expect(fragments.parties).toContain('id="merge-remove-filter"');
+    expect(fragments.parties).toContain('id="merge-remove-options"');
+    expect(partyDomCatalog).toContain("'#merge-remove-filter'");
+  });
+
   it('keeps all static element ids unique across the shell and fragments', () => {
     const allIds = [shell, ...Object.values(fragments)].flatMap(ids);
     expect(new Set(allIds).size).toBe(allIds.length);

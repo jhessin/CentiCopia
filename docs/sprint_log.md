@@ -328,8 +328,9 @@ Import/Export
 
 ### Carried over / notes
 
-- Uncommitted in the working tree alongside the per-page HTML split; nothing
-  was pushed. Pushing `main` deploys to Cloudflare Pages.
+- Committed as `0039d89` (aliases/merge/split) and `75440b7` (account name
+  layout); later uncommitted iterations are recorded below. Pushing `main`
+  deploys to Cloudflare Pages.
 - JSON backups keep `formatVersion = 1` and do not store transaction
   provenance, so splits after a backup restore leave historical transactions
   with the original party.
@@ -339,3 +340,43 @@ Import/Export
 ### Retro
 
 (to fill in)
+
+---
+
+## Merge UX polish: one-click keep, multi-merge, fuzzy search ✅ Built
+
+- **Dates:** 2026-12-25
+- **Goal:** make it faster to merge several parties from a long list.
+
+### Finished
+
+- Party rows put Edit / Merge / Remove on their own line. A row's `Merge`
+  button sets **Keep this party** and scrolls to the merge form.
+- Merge now accepts several parties to merge into the kept party
+  (`mergeParties(keepId, removeIds)` runs atomically in one DB transaction),
+  instead of one removed party at a time.
+- Added a "Find parties to merge" fuzzy search field above the merge checkbox
+  list (`src/core/fuzzy.ts`: ordered character subsequence, case-insensitive).
+  Checks made before filtering stay selected while hidden, and the hint says
+  how many selected parties the search is hiding. The field is disabled while
+  the app is busy.
+- Split the over-cap merge/split form module into `partyMergeSplitState.ts`
+  (selection sets) and `partyMergeSplitSubmit.ts` (confirm/submit handlers) so
+  every `.ts` file stays near or under 200 lines.
+- Bumped `FRAGMENT_VERSION` and `CACHE_NAME` together to `8` for the new
+  search field markup. `ARCHITECTURE.md` updated in the same change.
+
+### Verification actually run
+
+- `npm run format`, `npm run typecheck`, `npm test -- --run` (**20 files /
+  109 tests**), and `npm run build` green.
+- Headless Chrome/CDP click-through against `npm run preview`: created three
+  parties, filtered with `ac` to `Acme Corp`, checked it, changed the search to
+  `beta` and confirmed the hidden selection stayed selected, checked `Beta
+Shop`, merged both into `Alpha Market`, and confirmed only the kept party
+  remained with no runtime exceptions.
+
+### Carried over / notes
+
+- Still uncommitted in the working tree; nothing pushed. Pushing `main`
+  deploys to Cloudflare Pages.

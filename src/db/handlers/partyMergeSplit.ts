@@ -42,39 +42,47 @@ function readParty(db: Database, partyId: string): Party {
 }
 
 /**
- * Fold one party into another, keeping the kept party's display name.
- * Inputs: keepId and removeId. Output: part of a DatabaseResponse. Side effects:
- * moves the removed party's aliases and transactions to the kept party, then
- * deletes the removed party. The removed display name becomes an alias so its
- * old CSV labels keep resolving to the kept party.
+ * Fold one or more parties into another, keeping the kept party's display name.
+ * Inputs: keepId and removeIds. Output: part of a DatabaseResponse. Side
+ * effects: moves removed parties' aliases and transactions to the kept party,
+ * then deletes the removed parties. Each removed display name becomes an alias
+ * so its old CSV labels keep resolving to the kept party.
  */
 export function handleMergeParties(
   db: Database,
   request: Extract<DatabaseRequest, { type: 'mergeParties' }>,
 ): DatabaseResponse {
-  const { keepId, removeId } = request;
-  if (keepId === removeId) throw new Error('Choose two different parties.');
+  const { keepId, removeIds } = request;
+  const uniqueRemoveIds: string[] = [...new Set(removeIds)];
+  if (uniqueRemoveIds.length === 0) {
+    throw new Error('Choose at least one party to merge.');
+  }
+  if (uniqueRemoveIds.includes(keepId)) {
+    throw new Error('Choose parties other than the one you are keeping.');
+  }
 
   db.transaction((): void => {
-    const removedName: string = partyName(db, removeId);
-    partyName(db, keepId); // ensures the kept party exists too
+    partyName(db, keepId); // ensures the kept party exists
+    for (const removeId of uniqueRemoveIds) {
+      const removedName: string = partyName(db, removeId);
 
-    // Alias names are globally unique, so these reassignments cannot collide
-    // with the kept party's existing names or aliases.
-    db.exec({
-      sql: 'UPDATE party_aliases SET party_id = ? WHERE party_id = ?',
-      bind: [keepId, removeId],
-    });
-    db.exec({
-      sql: 'UPDATE transactions SET party_id = ? WHERE party_id = ?',
-      bind: [keepId, removeId],
-    });
-    db.exec({ sql: 'DELETE FROM parties WHERE id = ?', bind: [removeId] });
+      // Alias names are globally unique, so these reassignments cannot collide
+      // with the kept party's existing names or aliases.
+      db.exec({
+        sql: 'UPDATE party_aliases SET party_id = ? WHERE party_id = ?',
+        bind: [keepId, removeId],
+      });
+      db.exec({
+        sql: 'UPDATE transactions SET party_id = ? WHERE party_id = ?',
+        bind: [keepId, removeId],
+      });
+      db.exec({ sql: 'DELETE FROM parties WHERE id = ?', bind: [removeId] });
 
-    // Keep the removed display name as an alias of the kept party.
-    replaceAliases(db, keepId, getAliasesByParty(db).get(keepId) ?? [], [
-      removedName,
-    ]);
+      // Keep the removed display name as an alias of the kept party.
+      replaceAliases(db, keepId, getAliasesByParty(db).get(keepId) ?? [], [
+        removedName,
+      ]);
+    }
   });
 
   return { id: request.id, type: 'partiesMerged' };

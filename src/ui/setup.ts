@@ -48,8 +48,8 @@ export function startApp(): void {
   Object.assign(views, setupAccountForm(deps));
   Object.assign(views, setupTransactionSelects(deps));
   Object.assign(views, setupTransactionForm(deps));
-  Object.assign(views, setupParties(deps));
-  setupPartyMergeSplit(deps);
+  const mergeSplit = setupPartyMergeSplit(deps);
+  Object.assign(views, setupParties(deps, mergeSplit.queuePartyForMerge));
   Object.assign(views, setupCategories(deps));
   setupBackup(deps);
   setupReset(deps);

@@ -77,7 +77,7 @@ describe('merge and split parties', () => {
       type: 'mergeParties',
       id: 1,
       keepId: 'p1',
-      removeId: 'p2',
+      removeIds: ['p2'],
     });
     expect(response.type).toBe('partiesMerged');
 
@@ -170,6 +170,45 @@ describe('merge and split parties', () => {
     ]);
   });
 
+  it('merges multiple parties into one kept party in one action', async () => {
+    const db = await openDatabase();
+    db.exec({
+      sql: `INSERT INTO parties (id, name) VALUES ('p1', 'Acme LLC'), ('p2', 'Acme West'), ('p3', 'Acme East')`,
+    });
+    db.exec({
+      sql: `INSERT INTO party_aliases (party_id, name) VALUES ('p2', 'Acme W'), ('p3', 'Acme E')`,
+    });
+    importNames(db, ['Acme LLC', 'Acme West', 'Acme W', 'Acme East', 'Acme E']);
+
+    const response = handleMergeParties(db, {
+      type: 'mergeParties',
+      id: 1,
+      keepId: 'p1',
+      removeIds: ['p2', 'p3'],
+    });
+    expect(response.type).toBe('partiesMerged');
+    expect(getParties(db)).toEqual([
+      {
+        id: 'p1',
+        name: 'Acme LLC',
+        aliases: ['Acme E', 'Acme East', 'Acme W', 'Acme West'],
+        phone: null,
+        email: null,
+        addressLine1: null,
+        addressLine2: null,
+        city: null,
+        state: null,
+        zip: null,
+        createdAt: expect.any(String),
+      },
+    ]);
+    expect(
+      transactionParties(db).every(
+        (row) => (row as { current_name: string }).current_name === 'Acme LLC',
+      ),
+    ).toBe(true);
+  });
+
   it('rejects invalid merge and split requests', async () => {
     const db = await openDatabase();
     db.exec({
@@ -184,9 +223,9 @@ describe('merge and split parties', () => {
         type: 'mergeParties',
         id: 1,
         keepId: 'p1',
-        removeId: 'p1',
+        removeIds: ['p1'],
       }),
-    ).toThrow(/two different parties/);
+    ).toThrow(/other than the one you are keeping/);
 
     expect(() =>
       handleSplitParty(db, {

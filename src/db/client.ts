@@ -81,11 +81,14 @@ export class DatabaseClient extends DatabaseClientBase {
       throw new Error('Unexpected database response.');
   }
 
-  public async mergeParties(keepId: string, removeId: string): Promise<void> {
+  public async mergeParties(
+    keepId: string,
+    removeIds: string[],
+  ): Promise<void> {
     const response = await this.send({
       type: 'mergeParties',
       keepId,
-      removeId,
+      removeIds,
     });
     if (response.type !== 'partiesMerged')
       throw new Error('Unexpected database response.');

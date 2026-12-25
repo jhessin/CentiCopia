@@ -56,7 +56,7 @@ lines. The two empty `.gitkeep` files are placeholders.
   error when markup is missing.
 - `src/ui/dom.ts` (149) — typed lookups of static elements in `index.html` and
   `public/pages/*.html` outside the party page; re-exports `partyDom.ts`.
-- `src/ui/partyDom.ts` (75) — typed lookups for the party editor, aliases, and
+- `src/ui/partyDom.ts` (80) — typed lookups for the party editor, aliases, and
   merge/split controls, so `dom.ts` stays near the 200-line cap.
 - `src/ui/theme.ts` (42) — theme cookie, apply-on-load, and toggle wiring.
 - `src/ui/views.ts` (49) — view-tab switching and the mobile menu toggle.
@@ -82,10 +82,15 @@ lines. The two empty `.gitkeep` files are placeholders.
   Edit Party form; returns the current alias list on save.
 - `src/ui/partyNameCheck.ts` (46) — exact/near duplicate checks across display
   names and aliases, with plain-language prompts.
-- `src/ui/partyMergeSplit.ts` (175) — merge and split form listeners, prompts,
-  and DB calls.
-- `src/ui/partyMergeSplitOptions.ts` (68) — lit-html select options and alias
-  checkboxes for the merge/split forms; no DB access.
+- `src/ui/partyMergeSplit.ts` (191) — merge/split form listeners, fuzzy search
+  filtering, and button state; delegates submit handlers.
+- `src/ui/partyMergeSplitOptions.ts` (137) — lit-html party selects, merge
+  checkboxes (with search filter and plain-language hint), and alias checkboxes;
+  no DB access.
+- `src/ui/partyMergeSplitState.ts` (11) — the checked party ids and alias keys
+  shared between form wiring and submit handlers.
+- `src/ui/partyMergeSplitSubmit.ts` (106) — merge/split confirmations, DB
+  commands, and post-action view refreshes.
 - `src/ui/partyMergeSplitMessages.ts` (32) — pure plain-language confirmation
   text for merge and split; unit tested.
 - `src/ui/categories.ts` (199) — expense/income category lists, editor, default
@@ -113,6 +118,8 @@ lines. The two empty `.gitkeep` files are placeholders.
 - `src/core/dates.ts` (9) — ISO date validation.
 - `src/core/names.ts` (56) — trim/case rules, exact match, and near-match
   detection. This is the shared Party/Account/Category rule from AGENTS.md.
+- `src/core/fuzzy.ts` (17) — ordered-subsequence text matcher for the
+  merge-party search field; unit tested.
 - `src/core/accounts.ts` (5), `src/core/categories.ts` (4) — account-name
   normalization and fixed default category IDs.
 - `src/core/ledger.ts` (125) — balanced double-entry drafts and balance math.
@@ -272,8 +279,9 @@ Deployment is Cloudflare Pages, auto-deployed from GitHub `main`. Merging to
   was not exercised in a browser.
 - The per-page HTML split was verified by the headless Chrome/CDP smoke run
   described above, including offline reload with the `centicopia-v4` cache
-  (later bumped to `centicopia-v5` for alias markup and `centicopia-v6` for the
-  parties layout split).
+  (later bumped to `centicopia-v5` for alias markup, `centicopia-v6` for the
+  parties layout split, `centicopia-v7` for row actions and multi-merge, and
+  `centicopia-v8` for the merge search field).
 - Per-page HTML files are mounted as fragments into one shell at startup, not
   separate URL documents; there is no page reload when switching sections.
   All four fragments are fetched in parallel with `?v=${FRAGMENT_VERSION}` before
@@ -283,7 +291,11 @@ Deployment is Cloudflare Pages, auto-deployed from GitHub `main`. Merging to
   markup changes.
 - Parties view groups action cards (Add, Edit, Merge/Split) in a left column and
   keeps the party list in a collapsible right-side `<details>` panel, so
-  merge/split stays reachable on long lists. All element IDs are unchanged.
+  merge/split stays reachable on long lists. Each party row's `Merge` button
+  selects **Keep this party**, and the merge form supports checking several
+  parties to merge into it at once (one atomic DB transaction). A fuzzy search
+  field filters that checkbox list by ordered character subsequence; selections
+  hidden by the search are kept and reported in the hint text.
 - Transaction provenance (`transactions.party_name`) is not part of the version-1
   JSON backup format, so transactions restored from a backup have `NULL`
   provenance; splitting aliases after a backup restore leaves those historical

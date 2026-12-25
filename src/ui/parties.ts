@@ -20,9 +20,13 @@ export type PartiesView = Pick<
 
 /**
  * Wire party list and editor listeners.
- * Input: shared UI dependencies. Output: render/refresh/close handles.
+ * Input: shared UI dependencies and optional merge-panel callback.
+ * Output: render/refresh/close handles.
  */
-export function setupParties(deps: ViewDeps): PartiesView {
+export function setupParties(
+  deps: ViewDeps,
+  onMergeParty?: (partyId: string) => void,
+): PartiesView {
   const aliasEditor = setupPartyAliasEditor(deps);
 
   /**
@@ -90,21 +94,31 @@ export function setupParties(deps: ViewDeps): PartiesView {
       html`${parties.map(
         (party: Party) =>
           html`<li class="account-item">
-            <span>${party.name}</span>
-            <button
-              type="button"
-              class="secondary-button"
-              @click=${(): void => openPartyEditor(party)}
-            >
-              Edit
-            </button>
-            <button
-              type="button"
-              class="secondary-button"
-              @click=${(): void => removeParty(party)}
-            >
-              Remove
-            </button>
+            <span class="account-details">${party.name}</span>
+            <div class="account-actions">
+              <button
+                type="button"
+                class="secondary-button"
+                @click=${(): void => openPartyEditor(party)}
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                class="secondary-button"
+                ?disabled=${onMergeParty === undefined}
+                @click=${(): void => onMergeParty?.(party.id)}
+              >
+                Merge
+              </button>
+              <button
+                type="button"
+                class="secondary-button"
+                @click=${(): void => removeParty(party)}
+              >
+                Remove
+              </button>
+            </div>
           </li>`,
       )}`,
       dom.partyList,

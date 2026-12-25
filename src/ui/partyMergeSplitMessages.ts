@@ -4,15 +4,24 @@
  * window.confirm. Pure functions with no DOM or database access.
  */
 
-/** Confirmation text for folding one party into another. */
+/** Confirmation text for folding one or more parties into another. */
 export function mergeConfirmation(
   keepName: string,
-  removeName: string,
+  removeNames: readonly string[],
 ): string {
+  const names: string = removeNames
+    .map((name: string): string => `"${name}"`)
+    .join(', ');
+  const subject: string =
+    removeNames.length === 1 ? `"${removeNames[0]}"` : names;
+  const aliasText: string =
+    removeNames.length === 1
+      ? `and "${removeNames[0]}" will become an alias.`
+      : 'and the merged parties will become aliases.';
   return (
-    `Merge "${removeName}" into "${keepName}"? ` +
-    `All of its aliases and transactions will move to "${keepName}", ` +
-    `and "${removeName}" will become an alias.`
+    `Merge ${subject} into "${keepName}"? ` +
+    `All of their aliases and transactions will move to "${keepName}", ` +
+    aliasText
   );
 }
 

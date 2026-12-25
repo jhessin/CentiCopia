@@ -97,11 +97,23 @@
         older transactions without a recorded name stay put.
       </p>
       <form id="merge-parties-form">
-        <h3 class="import-heading">Merge two parties</h3>
+        <h3 class="import-heading">Merge parties</h3>
         <label for="merge-keep-party">Keep this party</label>
         <select id="merge-keep-party" required></select>
-        <label for="merge-remove-party">Merge into it</label>
-        <select id="merge-remove-party" required></select>
+        <label for="merge-remove-filter">Find parties to merge</label>
+        <input
+          id="merge-remove-filter"
+          type="search"
+          placeholder="Type to filter parties"
+          autocomplete="off"
+        />
+        <p class="panel-description">
+          Parties to merge into it (check one or more):
+        </p>
+        <div id="merge-remove-options" class="checkbox-group"></div>
+        <p id="merge-remove-hint" class="panel-description">
+          Use the Merge button on a party in the list, or check parties here.
+        </p>
         <button id="merge-parties-button" type="submit" disabled>
           Merge parties
         </button>

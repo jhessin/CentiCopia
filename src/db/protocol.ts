@@ -39,7 +39,7 @@ export type DatabaseCommand =
       partyId: string;
       input: UpdatePartyInput;
     }
-  | { type: 'mergeParties'; keepId: string; removeId: string }
+  | { type: 'mergeParties'; keepId: string; removeIds: string[] }
   | { type: 'splitParty'; input: SplitPartyInput }
   | { type: 'getCategories' }
   | {
