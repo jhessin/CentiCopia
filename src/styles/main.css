@@ -494,6 +494,16 @@ button:disabled {
   border-bottom: 1px solid var(--border);
 }
 
+/* Account summary: keep the name/details on their own line so long names do
+   not squeeze the balance and action buttons. */
+#account-list .account-item {
+  flex-wrap: wrap;
+}
+
+#account-list .account-details {
+  flex: 1 1 100%;
+}
+
 .account-item-button {
   width: 100%;
   border: 0;
