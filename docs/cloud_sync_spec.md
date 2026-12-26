@@ -1,10 +1,12 @@
 # CentiCopia cloud storage / sync spec
 
-**Status: DRAFT for Jim's approval (Dec 25, 2026). Spec only — no code
-written.** Per AGENTS.md, this spec is Jim's one approval point. After
-approval, build in the phase order in §10, runnable after every phase,
-and return a review packet. Work lands on a branch until Jim reviews,
-because merging to `main` deploys to centicopia.pages.dev.
+**Status: APPROVED by Jim Dec 26, 2026. Phase 0 built on branch
+`cloud-sync-phase-0` (quarantine + local snapshot; see
+`docs/sprint_log.md`); Phases 1–5 not started.** Per AGENTS.md, this spec
+was Jim's one approval point. Build in the phase order in §10, runnable
+after every phase, and return a review packet each time. Work lands on a
+branch until Jim reviews, because merging to `main` deploys to
+centicopia.pages.dev. The §12 questions still apply to later phases.
 
 **Jim's requirements (Dec 25, 2026), in his words, paraphrased only for
 grammar:** add cloud storage/sync; support as many OAuth storage tools
@@ -528,26 +530,27 @@ until Jim's file-by-file review of that phase.
   promise that; sync happens when CentiCopia is open and online.
   The UI wording must not imply otherwise.
 
-## 12. Questions for Jim (approval points)
+## 12. Decisions (Jim, Dec 26, 2026)
 
-1. **Encryption:** prompt-with-recommended at first connect
-   (recommended), opt-in only, or skip encryption entirely?
-2. **Auto-pull:** when local is clean and the cloud head is simply
-   newer, restore automatically (recommended — that is what "sync"
-   means) or ask every time?
-3. **Retention:** last 10 snapshots per provider — enough, or keep
-   more (they are small; the cost is provider storage, not ours)?
-4. **Debounce:** push 30 seconds after the last change, or
-   immediately after each change (more uploads, fresher backup)?
-5. **Provider order:** Dropbox → Google → OneDrive as proposed, or
-   is there one you personally use that should jump the queue?
-6. **App registrations:** are you willing to create the Dropbox /
-   Google / Microsoft developer apps (§6)? I can walk each console
-   with you; the client IDs then go in `providerConfig.ts`. Without
-   them, only WebDAV/S3 (your own credentials) can ship.
-7. **Hand-rolled OAuth** (no new dependencies, §9) vs. official SDKs
-   (Dropbox SDK, MSAL) — recommendation is hand-rolled for
-   reviewability; your call.
+Spec approved Dec 26, 2026; Phase 0 started same day. Jim's answers:
+
+1. **Encryption:** prompt at first connect, pre-checked
+   ("Encrypt cloud copies (recommended)").
+2. **Auto-pull:** restore automatically when local is clean and the
+   cloud head is simply newer. Conflicts always ask.
+3. **Retention:** user setting on the Storage page ("Keep last N
+   snapshots per provider"), default 10.
+4. **Push timing:** immediately after each change (coalescing changes
+   that land while an upload is already in flight).
+5. **Provider order:** Dropbox → Google Drive → OneDrive, as proposed.
+6. **App registrations:** yes — create the Dropbox / Google /
+   Microsoft developer apps together, walked through console by
+   console as each phase starts.
+7. **OAuth implementation:** official SDKs (Dropbox SDK, MSAL) —
+   Jim's call: "no need to re-invent the wheel." This supersedes the
+   hand-rolled proposal in §6/§9; those sections' dependency notes
+   are updated when Phase 1/3 adds each SDK. Google still uses the
+   GIS token client (that is Google's official browser path).
 
 ## 13. Risks, stated plainly
 

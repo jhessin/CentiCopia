@@ -1,3 +1,9 @@
+/**
+ * Worker request/response unions. Inputs: none. Outputs: the typed message
+ * shapes both threads compile against. Snapshot file bytes travel as
+ * transferable ArrayBuffers; every request carries an id its response echoes.
+ */
+
 import type {
   Account,
   CreateAccountInput,
@@ -16,6 +22,9 @@ import type {
   CsvImportResult,
 } from './types';
 import type { CsvRow } from '../core/csv';
+import type { SnapshotCommand, SnapshotResponse } from './protocolSnapshot';
+
+export type { SnapshotCommand, SnapshotResponse } from './protocolSnapshot';
 
 export type DatabaseCommand =
   | { type: 'getAccounts' }
@@ -62,7 +71,8 @@ export type DatabaseCommand =
       type: 'importCsv';
       mode: 'replace' | 'merge';
       rows: CsvRow[];
-    };
+    }
+  | SnapshotCommand;
 
 export type DatabaseRequest = DatabaseCommand & { id: number };
 
@@ -179,4 +189,5 @@ export type DatabaseResponse =
       type: 'csvImportResult';
       id: number;
       result: CsvImportResult;
-    };
+    }
+  | SnapshotResponse;

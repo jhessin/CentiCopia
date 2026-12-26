@@ -15,6 +15,7 @@ import { FRAGMENT_VERSION, PAGE_NAMES } from '../src/ui/pageLoader';
 import domCatalog from '../src/ui/dom.ts?raw';
 import partyDomCatalog from '../src/ui/partyDom.ts?raw';
 import csvDomCatalog from '../src/ui/csvDom.ts?raw';
+import snapshotDomCatalog from '../src/ui/snapshotDom.ts?raw';
 
 const fragments: Record<string, string> = {
   accounts: accountsHtml,
@@ -84,7 +85,12 @@ describe('per-page HTML files', () => {
 
   it('contains every static element id the UI looks up', () => {
     const allIds = new Set([shell, ...Object.values(fragments)].flatMap(ids));
-    const catalogs = [domCatalog, partyDomCatalog, csvDomCatalog].join('\n');
+    const catalogs = [
+      domCatalog,
+      partyDomCatalog,
+      csvDomCatalog,
+      snapshotDomCatalog,
+    ].join('\n');
     const lookedUp = [
       ...catalogs.matchAll(/getElement<[^>]+>\(\s*'#([^']+)'/g),
     ].map((match) => match[1]);

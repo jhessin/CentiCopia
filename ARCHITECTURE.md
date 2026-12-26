@@ -23,12 +23,14 @@ index.html (static shell: header, nav, dialog, footer)
   -> DatabaseResponse -> state -> re-render
 ```
 
-The worker request union in `src/db/protocol.ts` has **21 command types** (19
-from the split refactor plus `mergeParties` and `splitParty`; the old split spec
-said 17, which was wrong). Every request carries an id, and every response
-echoes it so the
-client can resolve the matching promise. The worker posts one `ready` response
-after schema initialization and a `fatal` response if startup fails.
+The worker request union in `src/db/protocol.ts` has **26 command types** (19
+from the split refactor, `mergeParties` and `splitParty` from aliases, and the
+five snapshot/recovery commands from cloud-sync Phase 0). Every request
+carries an id, and every response echoes it so the client can resolve the
+matching promise. The worker posts one `ready` response after schema
+initialization, a `recovery` response if the saved database was quarantined,
+and a `fatal` response if startup itself fails. Snapshot file bytes move
+between threads as transferable `ArrayBuffer`s, never copies.
 
 Refresh pattern: mutate through `DatabaseClient`, re-fetch the entity list,
 then re-render. There is no state library, cache, or server.
@@ -44,9 +46,10 @@ lines. The two empty `.gitkeep` files are placeholders.
   fragments, and dynamically import `src/ui/setup.ts` once the DOM exists.
 - `src/ui/pageLoader.ts` (42) — fetch the four `/pages/*.html` fragments and
   mount them into `#page-container` in nav order.
-- `src/ui/setup.ts` (121) — bootstrap and cross-view wiring: create the client,
+- `src/ui/setup.ts` (135) — bootstrap and cross-view wiring: create the client,
   initialize theme and menu, register view handles, set up the CSV screen, and
-  load initial data.
+  load initial data; on a `recovery` startup response it shows the recovery
+  screen instead.
 - `src/ui/types.ts` (60) — `ViewDeps`, `ViewHandles`, and `UiActions` types; no
   runtime behavior. `setup.ts` fills one shared `views` object after setup so
   view modules never import each other.
@@ -98,6 +101,16 @@ lines. The two empty `.gitkeep` files are placeholders.
 - `src/ui/categoryNames.ts` (43) — shared near/exact name check for categories.
 - `src/ui/backup.ts` (124) — JSON export download and preview-then-confirm
   import flow.
+- `src/ui/snapshot.ts` (146) — database-file (.sqlite3) download and
+  preview-then-confirm restore on the Import/Export page; also owns the
+  shared byte-download helper.
+- `src/ui/snapshotDom.ts` (75) — typed lookups for the database-file and
+  recovery controls, split out like `csvDom.ts`.
+- `src/ui/snapshotMessages.ts` (72) — pure plain-language wording for
+  snapshot preview/confirm/download; unit tested.
+- `src/ui/recovery.ts` (181) — startup recovery screen: restore from a
+  database file or JSON export, download the set-aside file, or typed-phrase
+  start-fresh; reloads the page after a successful recovery.
 - `src/ui/backupPayload.ts` (101) — pure backup validation, preview text, and
   import/export envelope helpers; unit tested.
 - `src/ui/reset.ts` (32) — reset-data flow with the typed verification phrase.
@@ -132,17 +145,31 @@ lines. The two empty `.gitkeep` files are placeholders.
 
 ### Database boundary
 
-- `src/db/types.ts` (171) — shared data shapes, including `CsvImportResult`,
-  `Party.aliases`, and `SplitPartyInput`.
-- `src/db/protocol.ts` (182) — request/response unions, including merge/split.
-- `src/db/client.ts` (196) — one typed method per command; the UI surface.
-- `src/db/clientBase.ts` (77) — worker creation, request ids, and promise
-  plumbing. Named `clientBase.ts` rather than the spec's `clientApi.ts` because
-  the API methods stayed in `client.ts`.
-- `src/db/sqlite.worker.ts` (147) — worker setup and a one-case-per-command
-  dispatch table; no business logic.
-- `src/db/init.ts` (68) — open OPFS, check schema, and migrate to
-  `user_version = 9`; ordering is deliberate and preserved from the original.
+- `src/db/types.ts` (199) — shared data shapes, including `CsvImportResult`,
+  `Party.aliases`, `SplitPartyInput`, `SnapshotValidation`, and `RecoveryInfo`.
+- `src/db/protocol.ts` (193) — request/response unions, including merge/split;
+  folds in the snapshot variants from `protocolSnapshot.ts`.
+- `src/db/protocolSnapshot.ts` (57) — snapshot/recovery command and response
+  shapes, split out so neither protocol file crosses the line cap.
+- `src/db/client.ts` (200) — one typed method per command; the UI surface.
+- `src/db/clientSnapshot.ts` (92) — snapshot/recovery client methods;
+  `DatabaseClient` extends it so the UI still sees one client.
+- `src/db/clientBase.ts` (93) — worker creation, request ids, promise
+  plumbing, and transferable-buffer sends. Named `clientBase.ts` rather than
+  the spec's `clientApi.ts` because the API methods stayed in `client.ts`.
+- `src/db/sqlite.worker.ts` (200) — worker setup and dispatch; snapshot and
+  recovery commands run without an open database, normal commands refuse
+  plainly during recovery.
+- `src/db/context.ts` (55) — shared worker state (pool, open database or
+  recovery state), pool file-name constants, and the fresh-database builder.
+- `src/db/init.ts` (142) — open OPFS, classify startup (create/open/
+  quarantine), migrate to `user_version = 9`, and quarantine — never delete —
+  an invalid existing database.
+- `src/db/schemaCheck.ts` (39) — the schema validity check shared by startup
+  and snapshot validation.
+- `src/db/snapshotCheck.ts` (129) — pure snapshot header checks (magic,
+  truncation, newer schema), startup classification, and quarantine naming;
+  unit tested without OPFS.
 - `src/db/migration9.ts` (40) — v8 → v9 migration adding `party_aliases` and
   `transactions.party_name`; idempotent.
 - `src/db/partyAliases.ts` (164) — resolve a name against display names and
@@ -162,6 +189,12 @@ lines. The two empty `.gitkeep` files are placeholders.
 - `src/db/handlers/import.ts` (135) — JSON backup apply, restoring aliases.
 - `src/db/handlers/csv.ts` (21) — CSV command adapter.
 - `src/db/handlers/reset.ts` (37) — reset command.
+- `src/db/handlers/snapshot.ts` (189) — snapshot export (`VACUUM INTO`),
+  restore (validate, keep pre-restore copy, swap file, reopen, migrate, roll
+  back on failure), quarantined-file download, and start-fresh.
+- `src/db/handlers/snapshotValidate.ts` (124) — candidate-file validation
+  (header, integrity check, schema, preview counts) and the rule that an
+  in-place quarantined file must be preserved before anything overwrites it.
 - `src/db/csvImport.ts` (162) — apply CSV rows in one SQL transaction; replace
   or merge, skipping duplicates, then request opening balances for newly
   created accounts.
@@ -176,14 +209,14 @@ lines. The two empty `.gitkeep` files are placeholders.
 
 ### Storage and documents
 
-- `index.html` (190) — static shell only: header, nav, `#page-container`,
-  transaction dialog, and footer.
+- `index.html` (293) — static shell: header, nav, recovery panel,
+  `#page-container`, transaction dialog, and footer.
 - `public/pages/accounts.html`, `parties.html`, `categories.html`,
   `import.html` — one HTML fragment per view, loaded by `pageLoader.ts`.
 - `database/schema.sql` (103) — tables, constraints, `party_aliases`,
   `transactions.party_name`, and seeded system records.
 - `public/sw.js`, `public/manifest.webmanifest` — offline app shell; `sw.js`
-  precaches all four page fragments (`centicopia-v6`) and fetches `/pages/*`
+  precaches all four page fragments (`centicopia-v9`) and fetches `/pages/*`
   network-first, since a stale cached fragment can lack IDs the UI expects.
 - `docs/DESIGN.md`, `docs/ledger_rules.md` — product and ledger decisions.
 - `docs/csv_import_spec.md` — CSV import spec, including Balance-column rules.
@@ -191,6 +224,8 @@ lines. The two empty `.gitkeep` files are placeholders.
 - `docs/pages_spec.md` — the approved spec for splitting `index.html` by page.
 - `docs/split_spec.md` — the approved spec for the TypeScript split refactor.
 - `docs/sprint_log.md` — what actually happened each iteration.
+- `docs/cloud_sync_spec.md` — approved cloud storage/sync spec; Phase 0
+  (quarantine + local snapshot) is built, later phases add providers.
 
 ## Key decisions and why
 
@@ -234,7 +269,14 @@ lines. The two empty `.gitkeep` files are placeholders.
     worker. `dom.ts` looks up elements at import time, so `main.ts` loads the
     fragments before dynamically importing `setup.ts`.
 
-11. **Party aliases, provenance, merge, and split.** An exact match against a
+11. **Quarantine, never delete.** An existing database that fails startup
+    checks is copied aside in the SAHPool under a timestamped name (or left
+    untouched in place if the pool refuses its bytes) and the app opens to a
+    recovery screen. Restores validate first, keep one pre-restore copy in
+    the pool, and roll back if the swapped file fails. The main database
+    path string is identical for opening and `importDb`, because SAHPool
+    stores the name it is given. See `docs/cloud_sync_spec.md` §4.
+12. **Party aliases, provenance, merge, and split.** An exact match against a
     display name or alias reuses the same party in CSV and manual entry, so a
     renamed party absorbs old bank labels. Renaming automatically keeps the old
     display name as an alias. Each transaction stores `party_name`, the
@@ -264,7 +306,17 @@ Deployment is Cloudflare Pages, auto-deployed from GitHub `main`. Merging to
 ## Known limitations / deliberate non-goals
 
 - The split spec's "17 request types" count is inaccurate: `protocol.ts` had 19
-  command types before aliases and now has 21.
+  command types before aliases, 21 after, and 26 after cloud-sync Phase 0.
+- Snapshot export/validate/restore and the quarantine path run against OPFS
+  in the worker, so Vitest cannot exercise them; the pure header/startup
+  checks and UI wording are unit tested, and the pool behavior follows the
+  installed `@sqlite.org/sqlite-wasm` type documentation (`exportFile`,
+  `importDb`, `unlink`, `reserveMinimumCapacity`). A real-browser
+  click-through of download/restore/quarantine still needs to happen before
+  this merges — it was not done in the Phase 0 build environment.
+- Only the most recent pre-restore copy is kept in the pool; each restore
+  replaces it. Quarantined files are kept until the user deletes browser
+  site data; there is no in-app list of old quarantines yet.
 - Browser verification was a headless Chrome/CDP smoke run, not a full manual
   click-through of every screen. It covered startup, account/party/category
   creation, account selection, transaction creation and detail list, import-tab

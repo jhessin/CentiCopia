@@ -169,3 +169,31 @@ export interface CsvImportResult {
   partiesCreated: number;
   categoriesCreated: number;
 }
+
+/** Result of validating a candidate snapshot file before any restore. */
+export interface SnapshotValidation {
+  valid: boolean;
+  /** Plain-language reason when valid is false. */
+  reason?: string;
+  /** PRAGMA user_version inside the file, when readable. */
+  schemaVersion?: number;
+  sizeBytes: number;
+  /** Row counts for the restore preview, when the file could be opened. */
+  accountCount?: number;
+  transactionCount?: number;
+}
+
+/** What the UI needs to show the startup recovery screen. */
+export interface RecoveryInfo {
+  /** Plain-language explanation of what was found. */
+  message: string;
+  /** Pool file name holding the quarantined database bytes. */
+  quarantineFileName: string;
+  /**
+   * True when the quarantined bytes could not be copied aside (the pool
+   * refused them as not-a-database) and still sit at the main database path.
+   * Restoring or starting fresh would overwrite them, so the UI must offer
+   * the download first and the worker enforces that.
+   */
+  quarantinedInPlace: boolean;
+}

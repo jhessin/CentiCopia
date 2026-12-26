@@ -380,3 +380,62 @@ Shop`, merged both into `Alpha Market`, and confirmed only the kept party
 
 - Still uncommitted in the working tree; nothing pushed. Pushing `main`
   deploys to Cloudflare Pages.
+
+---
+
+## Cloud sync Phase 0: quarantine + local database file ✅ Built (branch)
+
+- **Dates:** 2026-12-26
+- **Goal:** `docs/cloud_sync_spec.md` §10 Phase 0 — fix the startup
+  data-loss bug and prove the SQLite snapshot file format before any cloud
+  provider work. Spec approved by Jim Dec 26, 2026; built on branch
+  `cloud-sync-phase-0`, not merged (merging `main` deploys).
+
+### Finished
+
+- Startup no longer deletes an invalid database. `src/db/init.ts`
+  classifies the existing file (create-fresh / open / quarantine via pure
+  `classifyStartup`); an invalid or unopenable database is copied aside in
+  the SAHPool under a timestamped quarantine name — or left untouched in
+  place when the pool refuses its bytes — and the app opens to a recovery
+  screen (restore from database file, restore from JSON export, download
+  the set-aside file, or typed-phrase start-fresh). Normal commands refuse
+  plainly until recovery resolves.
+- Worker snapshot commands (`exportSnapshot`, `validateSnapshot`,
+  `restoreSnapshot`, `exportQuarantined`, `startFresh`): `VACUUM INTO` +
+  `exportFile` out; validation is pure header checks (magic, truncation,
+  newer schema) then temp-database `integrity_check` + schema check +
+  preview counts; restore keeps one pre-restore copy in the pool, swaps via
+  `importDb` with the identical main-path string, reopens, migrates, and
+  rolls back on failure. Bytes move as transferable `ArrayBuffer`s.
+- Import/Export page gains a Database file section: "Download database
+  file (.sqlite3)" and preview-then-confirm "Restore from database file".
+  `FRAGMENT_VERSION`/`CACHE_NAME` bumped together to `9`.
+- No new dependencies. Files split to stay at/under ~200 lines
+  (`protocolSnapshot.ts`, `clientSnapshot.ts`, `snapshotValidate.ts`,
+  `snapshotDom.ts`).
+
+### Verification actually run
+
+- `npm install`, `npm run typecheck`, `npm test` (**22 files / 126 tests**,
+  up from 20/109), `npm run build`, `npm run format`, tests re-run after
+  format — all green (final numbers in the review packet).
+- Preview server smoke check: index, import fragment (with snapshot
+  controls), recovery panel, and service worker all served.
+- NOT verified: real-browser OPFS behavior (snapshot round-trip, quarantine
+  copy, restore swap). Vitest cannot run OPFS; pool API shapes were taken
+  from the installed `@sqlite.org/sqlite-wasm` 3.54.1 type docs. Needs a
+  browser click-through before merge.
+
+### Carried over / notes
+
+- Phase 1 (sync engine + Dropbox) not started; spec §12 questions
+  (encryption default, auto-pull, retention, debounce, provider order, app
+  registrations, hand-rolled OAuth) still await Jim's answers where they
+  apply.
+- Only the latest pre-restore copy is kept; old quarantines accumulate in
+  the pool until site data is cleared.
+
+### Retro
+
+(to fill in)

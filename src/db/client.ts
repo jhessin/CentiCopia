@@ -1,9 +1,10 @@
 /**
  * Typed database API methods. Input: command payloads. Output: typed domain
- * objects. Depends on DatabaseClientBase for worker transport.
+ * objects. Snapshot/recovery methods live in clientSnapshot.ts, which
+ * this class extends; worker transport lives in clientBase.ts.
  */
 
-import { DatabaseClientBase } from './clientBase';
+import { DatabaseSnapshotClient } from './clientSnapshot';
 import type {
   Account,
   CreateAccountInput,
@@ -23,7 +24,7 @@ import type {
 } from './types';
 import type { CsvRow } from '../core/csv';
 
-export class DatabaseClient extends DatabaseClientBase {
+export class DatabaseClient extends DatabaseSnapshotClient {
   public async getAccounts(): Promise<Account[]> {
     const response = await this.send({ type: 'getAccounts' });
     if (response.type !== 'accounts')

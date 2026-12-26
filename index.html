@@ -71,6 +71,109 @@
         </button>
       </nav>
 
+      <!-- Recovery screen: shown only when startup quarantines the saved
+           database (src/ui/recovery.ts). It lives in the shell, not a page
+           fragment, because it must work even though no view can load data. -->
+      <section
+        id="recovery-panel"
+        class="panel"
+        aria-labelledby="recovery-title"
+        hidden
+      >
+        <h2 id="recovery-title">Your saved database needs recovery</h2>
+        <p id="recovery-message" class="panel-description"></p>
+        <h3 class="import-heading">Restore from a database file</h3>
+        <p class="panel-description">
+          Choose a database file (.sqlite3) you downloaded from CentiCopia
+          earlier. You’ll review a preview before anything changes.
+        </p>
+        <div
+          style="
+            display: flex;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+            align-items: center;
+          "
+        >
+          <input
+            id="recovery-snapshot-file"
+            type="file"
+            accept=".sqlite3,.sqlite,.db,application/vnd.sqlite3"
+          />
+          <button
+            id="recovery-snapshot-preview-button"
+            type="button"
+            class="secondary-button"
+          >
+            Preview restore
+          </button>
+          <button
+            id="recovery-snapshot-restore-button"
+            type="button"
+            class="secondary-button"
+            disabled
+          >
+            Restore database file
+          </button>
+        </div>
+        <h3 class="import-heading">Restore from a JSON export</h3>
+        <p class="panel-description">
+          Or choose a CentiCopia export (.json). This replaces the recovered
+          data with the export’s contents.
+        </p>
+        <div
+          style="
+            display: flex;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+            align-items: center;
+          "
+        >
+          <input
+            id="recovery-json-file"
+            type="file"
+            accept=".json,application/json"
+          />
+          <button
+            id="recovery-json-restore-button"
+            type="button"
+            class="secondary-button"
+          >
+            Restore JSON export
+          </button>
+        </div>
+        <h3 class="import-heading">Keep the set-aside file</h3>
+        <p class="panel-description">
+          Download the database file that could not be opened, exactly as it was
+          found. Do this before starting fresh if you might want it looked at or
+          recovered later.
+        </p>
+        <div
+          style="
+            display: flex;
+            gap: 0.75rem;
+            flex-wrap: wrap;
+            align-items: center;
+          "
+        >
+          <button
+            id="recovery-download-button"
+            type="button"
+            class="secondary-button"
+          >
+            Download set-aside database file
+          </button>
+          <button
+            id="recovery-start-fresh-button"
+            type="button"
+            class="secondary-button"
+          >
+            Start fresh with an empty database
+          </button>
+        </div>
+        <p id="recovery-status" class="panel-description"></p>
+      </section>
+
       <!-- Page sections are loaded from public/pages/*.html by src/ui/pageLoader.ts. -->
       <main id="page-container"></main>
 

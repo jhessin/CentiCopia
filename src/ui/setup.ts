@@ -16,7 +16,9 @@ import { setupCsvImport } from './csvImport';
 import * as dom from './dom';
 import { setupParties } from './parties';
 import { setupPartyMergeSplit } from './partyMergeSplit';
+import { showRecovery } from './recovery';
 import { setupReset } from './reset';
+import { setupSnapshot } from './snapshot';
 import { createActions, state } from './state';
 import { setupThemeToggle, initTheme } from './theme';
 import { setupTransactionForm } from './transactionForm';
@@ -52,6 +54,7 @@ export function startApp(): void {
   Object.assign(views, setupParties(deps, mergeSplit.queuePartyForMerge));
   Object.assign(views, setupCategories(deps));
   setupBackup(deps);
+  setupSnapshot(deps);
   setupReset(deps);
 
   actions.setCsvBusy(
@@ -97,6 +100,17 @@ async function initializeApp(
 
   try {
     const ready = await database.ready;
+
+    if (ready.type === 'recovery') {
+      // The saved database was quarantined, not deleted. Show the recovery
+      // screen and stop: no view can load data until the user restores,
+      // imports, or starts fresh (which reloads the page).
+      dom.databaseInfo.textContent = `SQLite ${ready.sqliteVersion} | Recovery`;
+      dom.accountCount.textContent = 'Database needs recovery.';
+      actions.setBusy(false);
+      showRecovery(database, ready.recovery, actions);
+      return;
+    }
 
     dom.databaseInfo.textContent = `SQLite ${ready.sqliteVersion} | Schema ${ready.schemaVersion}`;
 

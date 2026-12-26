@@ -1,6 +1,8 @@
 /**
  * Database worker transport. Owns the Web Worker lifecycle, request ids,
  * and pending promise resolution. No domain-specific query methods live here.
+ * Startup resolves `ready` with either a ready or a recovery response; only
+ * a fatal startup failure rejects it.
  */
 
 import type {
@@ -10,7 +12,12 @@ import type {
 } from './protocol';
 
 type Result = Extract<DatabaseResponse, { id: number }>;
-type Ready = Extract<DatabaseResponse, { type: 'ready' }>;
+
+/** Startup outcome: usable database, or quarantined database needing recovery. */
+export type StartupResponse = Extract<
+  DatabaseResponse,
+  { type: 'ready' } | { type: 'recovery' }
+>;
 
 export class DatabaseClientBase {
   private readonly worker: Worker;
@@ -19,17 +26,17 @@ export class DatabaseClientBase {
     { resolve: (response: Result) => void; reject: (error: Error) => void }
   >();
   private nextId: number = 0;
-  public readonly ready: Promise<Ready>;
+  public readonly ready: Promise<StartupResponse>;
 
   public constructor() {
     this.worker = new Worker(new URL('./sqlite.worker.ts', import.meta.url), {
       type: 'module',
     });
 
-    this.ready = new Promise<Ready>((resolve, reject) => {
+    this.ready = new Promise<StartupResponse>((resolve, reject) => {
       this.worker.onmessage = (event: MessageEvent<DatabaseResponse>): void => {
         const response = event.data;
-        if (response.type === 'ready') {
+        if (response.type === 'ready' || response.type === 'recovery') {
           resolve(response);
           return;
         }
@@ -59,13 +66,22 @@ export class DatabaseClientBase {
     this.pending.clear();
   }
 
-  protected async send(request: DatabaseCommand): Promise<Result> {
+  /**
+   * Send one command and await its response.
+   * Inputs: the command and any ArrayBuffers to transfer (snapshot bytes)
+   * instead of copy. Output: the matching response. In recovery state the
+   * worker itself refuses normal commands with a plain-language error.
+   */
+  protected async send(
+    request: DatabaseCommand,
+    transfer: Transferable[] = [],
+  ): Promise<Result> {
     await this.ready;
     const id = ++this.nextId;
     return new Promise<Result>((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
       const message: DatabaseRequest = { ...request, id };
-      this.worker.postMessage(message);
+      this.worker.postMessage(message, transfer);
     });
   }
 

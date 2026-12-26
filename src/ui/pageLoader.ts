@@ -18,7 +18,7 @@ export const PAGE_NAMES = [
  * whenever fragment markup changes so cached files never mix with new JS.
  * The query string also forces a network fetch past an older service worker.
  */
-export const FRAGMENT_VERSION = '8';
+export const FRAGMENT_VERSION = '9';
 
 /**
  * Fetch every page file, then insert all of them into the shell.

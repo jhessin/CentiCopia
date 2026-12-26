@@ -35,6 +35,56 @@
     </div>
     <p id="import-status" class="panel-description"></p>
     <hr class="nav-divider" />
+    <h3 class="import-heading">Database file</h3>
+    <p class="panel-description">
+      Download your whole database as one file (.sqlite3), or restore from a
+      database file you downloaded earlier. Restoring replaces your current
+      data; a copy of the current database is kept in the browser first. You’ll
+      review a preview before anything changes.
+    </p>
+    <div
+      style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center"
+    >
+      <button
+        id="snapshot-download-button"
+        type="button"
+        class="secondary-button"
+      >
+        Download database file (.sqlite3)
+      </button>
+    </div>
+    <div
+      style="
+        display: flex;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        align-items: center;
+        margin-top: 0.75rem;
+      "
+    >
+      <input
+        id="snapshot-file"
+        type="file"
+        accept=".sqlite3,.sqlite,.db,application/vnd.sqlite3"
+      />
+      <button
+        id="snapshot-preview-button"
+        type="button"
+        class="secondary-button"
+      >
+        Preview restore
+      </button>
+      <button
+        id="snapshot-restore-button"
+        type="button"
+        class="secondary-button"
+        disabled
+      >
+        Restore database file
+      </button>
+    </div>
+    <p id="snapshot-status" class="panel-description"></p>
+    <hr class="nav-divider" />
     <h3 class="import-heading">Import from CSV</h3>
     <p class="panel-description">
       Choose a CSV file, then map its columns. Map a “Transfer account” column
